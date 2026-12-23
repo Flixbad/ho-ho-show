@@ -140,10 +140,62 @@ fetch('/catalogue')
       )
       .join('')
   })
-fetch('/music-options')
+
+let groups
+function availability() {
+  if (!groups) return
+  const cats = [...document.querySelectorAll('#genres input:checked')].map(
+    (b) => b.value,
+  )
+  const challenge = $('challenge'),
+    difficulty = $('difficulty')
+  function count(field, level) {
+    return groups
+      .filter(
+        (g) =>
+          (!cats.length || cats.includes(g.category)) &&
+          (!level || g.level === Number(level)),
+      )
+      .reduce((sum, g) => sum + (g.counts[field] || 0), 0)
+  }
+  for (const o of challenge.options) {
+    const n = count(o.value, '')
+    o.dataset.label ??= o.textContent
+    o.disabled = !n
+    o.textContent = o.dataset.label + (n ? '' : ' · indisponible')
+  }
+  const changed = challenge.selectedOptions[0]?.disabled
+  if (changed) challenge.value = 'title'
+  for (const o of difficulty.options)
+    o.disabled = !count(challenge.value, o.value)
+  const reset = difficulty.selectedOptions[0]?.disabled
+  if (reset) difficulty.value = ''
+  const n = count(challenge.value, difficulty.value)
+  $('available').textContent = $('music').files.length
+    ? 'Fichiers locaux · réponse au buzzer'
+    : (changed
+        ? 'Défi indisponible avec ces catégories. Retour au titre. '
+        : '') +
+      (reset ? 'Tous niveaux rétablis. ' : '') +
+      n +
+      ' extrait' +
+      (n > 1 ? 's' : '') +
+      ' disponible' +
+      (n > 1 ? 's' : '') +
+      (challenge.value === 'work'
+        ? ' · Réinterprétations instrumentales'
+        : '') +
+      ($('mode').value === 'Blind test' && n < +$('songs').value
+        ? ' · Répétitions après ' + n + ' morceau(s)'
+        : '')
+}
+for (const id of ['challenge', 'difficulty', 'genres', 'songs', 'music'])
+  $(id).addEventListener('change', availability)
+fetch('/music-availability')
   .then((r) => r.json())
   .then((list) => {
-    for (const name of list) {
+    groups = list
+    for (const name of new Set(list.map((g) => g.category))) {
       const label = document.createElement('label'),
         box = document.createElement('input')
       box.type = 'checkbox'
@@ -151,8 +203,13 @@ fetch('/music-options')
       label.append(box, name)
       $('genres').append(label)
     }
+    availability()
+  })
+  .catch(() => {
+    $('available').textContent = 'Catalogue indisponible. Recharge la page.'
   })
 $('mode').onchange = () => {
+  availability()
   const m = $('mode').value
   $('songs').hidden = m !== 'Blind test'
   $('count').hidden = m !== 'Quiz uniquement'

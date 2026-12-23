@@ -110,6 +110,21 @@ function attach(app) {
           .replace('/admin-ui.js', uiURL),
       ),
   )
+  app.get('/music-availability', (req, res) => {
+    const fields = ['title', 'artist', 'work', 'year'].filter(
+      (f) => new Set(playable.map((x) => x[f]).filter(Boolean)).size >= 4,
+    )
+    const groups = new Map()
+    for (const x of playable) {
+      const key = JSON.stringify([x.category, x.level])
+      if (!groups.has(key))
+        groups.set(key, { category: x.category, level: x.level, counts: {} })
+      const counts = groups.get(key).counts
+      for (const field of fields)
+        if (x[field]) counts[field] = (counts[field] || 0) + 1
+    }
+    res.set('Cache-Control', 'no-store').json([...groups.values()])
+  })
   app.get('/music-options', (req, res) =>
     res
       .set('Cache-Control', 'no-store')
@@ -281,14 +296,12 @@ function attach(app) {
   )
   router.use((err, req, res, next) => {
     console.error('Administration', err.code || err.name)
-    res
-      .status(400)
-      .json({
-        error:
-          err.code === 'ER_DUP_ENTRY'
-            ? 'Ce titre existe déjà.'
-            : 'Opération impossible. Vérifie le format et la connexion MySQL.',
-      })
+    res.status(400).json({
+      error:
+        err.code === 'ER_DUP_ENTRY'
+          ? 'Ce titre existe déjà.'
+          : 'Opération impossible. Vérifie le format et la connexion MySQL.',
+    })
   })
 }
 module.exports = { attach, catalog, trackURL, clean }

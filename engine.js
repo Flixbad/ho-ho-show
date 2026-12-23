@@ -148,7 +148,7 @@ function plan(cfg, players) {
     const questions = {
       title: 'Quel morceau entends-tu ?',
       artist: 'Quel artiste écoute-t-on ?',
-      work: 'De quelle œuvre vient cet extrait ?',
+      work: 'Dans quelle œuvre entend-on cette mélodie ?',
       year: 'Quelle est l’année de cette édition ?',
     }
     const field = Object.hasOwn(questions, cfg.challenge)
@@ -336,7 +336,11 @@ module.exports = function attach(io, rooms, scale = 1) {
       r.result = skip
         ? 'Tour passé'
         : r.correct !== null
-          ? options[r.correct]
+          ? options[r.correct] +
+            (r.rounds[r.idx]?.q?.track?.work &&
+            r.rounds[r.idx].q.track.work === options[r.correct]
+              ? ' · ' + r.rounds[r.idx].q.track.title
+              : '')
           : mode === 'Vote'
             ? options.map((x, i) => x + ' × ' + tally[i]).join(' · ')
             : mode === 'Imposteur'
