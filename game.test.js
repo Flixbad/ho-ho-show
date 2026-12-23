@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-const {http,io}=require('./server'),connect=require('socket.io-client').io
+const {http,io}=require('./app'),connect=require('socket.io-client').io
 test('TV et deux téléphones', {timeout:10000},async t=>{
  await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
  const url='http://127.0.0.1:'+http.address().port
