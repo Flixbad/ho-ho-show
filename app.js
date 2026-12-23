@@ -28,6 +28,15 @@ app.get('/qr', async (req, res) => {
   res.type('svg').send(await qr.toString(url, { type: 'svg' }))
 })
 require('./library').attach(app)
+app.get('/clips', (req, res) =>
+  res.json(
+    require('./youtube').catalog.map(({ artist, category, year }) => ({
+      artist,
+      category,
+      year,
+    })),
+  ),
+)
 const engine = require('./engine')
 engine(io, rooms, process.env.NODE_ENV === 'test' ? 0.04 : 1)
 app.get('/catalogue', (req, res) =>

@@ -91,6 +91,22 @@ test(
       }
       await act('control', { cmd: 'block' }, a)
     }
+    await act('control', { cmd: 'reset' })
+    const host = next(a, (v) => v.phase === 'Lecteur')
+    const guest = next(b, (v) => v.phase === 'Lecteur')
+    await act('start', { mode: 'YouTube', artist: 'Stromae', count: 1 })
+    const clip = await host
+    assert.equal(clip.video.artist, 'Stromae')
+    assert.equal((await guest).video, undefined)
+    const game = await act('playing', clip.step, a)
+    assert.equal(game.phase, 'Jeu')
+    assert.equal(game.video, undefined)
+    const i = game.options.indexOf(clip.video.title)
+    assert(i >= 0)
+    await act('answer', { step: game.step, i }, b)
+    const result = await next(tv, (v) => v.phase === 'Résultats')
+    assert.equal(result.players[0].score, 0)
+    assert(result.players[1].score >= 100)
   },
 )
 

@@ -40,3 +40,9 @@ Ouvrir /admin avec le code personnel. Le serveur lit HHS_DB, HHS_USER, HHS_PASSW
 Une référence est une fiche descriptive. Elle devient jouable une fois un extrait autorisé associé et la fiche activée. Le CSV reprend les colonnes de /exemple.csv. Pour le lot, utiliser Artiste - Titre.mp3. Le navigateur extrait du WAV mono 22 050 Hz avant envoi. Un extrait de 20 secondes occupe environ 882 ko. La base reste sur Hostinger lors des déploiements. Les joueurs peuvent entendre les extraits dans les parties publiques.
 
 Recharger le salon pour voir les nouvelles catégories. Les défis par artiste, œuvre et année demandent quatre réponses distinctes disponibles au catalogue. Le mode Flash dure cinq secondes. Les médias choisis localement sur la TV restent prioritaires.
+
+## Blind test YouTube · Essai
+
+Associer un téléphone organisateur depuis le salon. Garder la page visible sur ce téléphone et utiliser un autre téléphone pour répondre. Choisir le mode YouTube sur la TV. Le tirage sans répétition porte sur 30 liens prédéfinis et se limite au nombre de clips correspondant aux filtres. La recherche par artiste est locale.
+
+Appuyer sur Lecture sur le téléphone organisateur. Le lecteur YouTube officiel signale le début de la manche de 15 secondes. Si une vidéo refuse l’intégration, passer le clip ou ouvrir son lien sur YouTube, lancer le chrono manuellement depuis la TV, puis arrêter la vidéo et revenir au salon. Aucun fichier vidéo ou audio YouTube n’est stocké.

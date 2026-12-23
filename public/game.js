@@ -211,12 +211,18 @@ fetch('/music-availability')
 $('mode').onchange = () => {
   availability()
   const m = $('mode').value
+  $('ytSetup').hidden = m !== 'YouTube'
+  for (const el of $('settings').querySelectorAll('details'))
+    el.hidden = m === 'YouTube'
+  for (const el of $('ytSetup').querySelectorAll('input'))
+    el.disabled = m !== 'YouTube'
   $('songs').hidden = m !== 'Blind test'
   $('count').hidden = m !== 'Quiz uniquement'
   $('builder').hidden = m !== 'Personnalisé'
   $('summary').textContent =
     {
       'Blind test': '🎧 Tirage aléatoire parmi les extraits jouables',
+      YouTube: '15 secondes par clip · Lecture sur le téléphone organisateur',
       Express: '6 questions · 3 votes · 3 questions finales',
       'Grande soirée': 'Quiz · Blind test · Vote · Cadeaux · Dessin · Finale',
       Réveillon: '12 jeux et une finale à points doublés',
@@ -231,6 +237,7 @@ s.on('launch', () => {
 $('settings').onsubmit = (e) => {
   e.preventDefault()
   const mode = $('mode').value
+  if (mode === 'YouTube') return s.emit('start', { mode, ...youtubeConfig() })
   const list =
     mode === 'Personnalisé'
       ? [...document.querySelectorAll('[data-game]')]
@@ -391,7 +398,8 @@ function controls(r) {
         ['block', 'Jeu suivant'],
         ['end', 'Terminer'],
       ]
-  if (tv && r.remote) commands.push(['unpair', 'Libérer la télécommande'])
+  if (tv && r.remote && r.phase === 'Salon')
+    commands.push(['unpair', 'Libérer la télécommande'])
   $('buttons').innerHTML = commands
     .map(
       ([cmd, label]) => '<button data-cmd="' + cmd + '">' + label + '</button>',
@@ -423,6 +431,7 @@ s.on('state', (r) => {
   const changed = state?.step !== r.step,
     old = changed ? null : $('pad')
   state = r
+  syncYoutube(r)
   deadline = Date.now() + r.left
   $('home').hidden = $('login').hidden = true
   $('room').hidden = false
@@ -513,6 +522,13 @@ s.on('state', (r) => {
         ' · ' +
         ['', 'Facile', 'Intermédiaire', 'Difficile'][r.level] +
         '</b>'
+    if (tv && r.phase === 'Lecteur')
+      a =
+        '<button id="manualYT">Démarrer les 15 s sur la TV</button><p>Uniquement si le clip joue déjà dans l’application YouTube.</p>'
+    if (r.phase === 'Lecteur')
+      h += r.video
+        ? '<p>Appuie sur ▶ dans le lecteur YouTube.</p>'
+        : '<h2>Prépare tes oreilles…</h2>Le téléphone organisateur va lancer le clip.'
     if (r.phase === 'Décompte') h += '<div class="giant" id="clock"></div>'
     if (play || r.phase === 'Résultats') {
       h += '<h2>' + esc(r.title) + '</h2>'
@@ -521,7 +537,7 @@ s.on('state', (r) => {
           '<div class="bar"><div id="fill"></div></div><p><b id="clock"></b> s · ' +
           r.players.filter((x) => x.done).length +
           ' / ' +
-          r.players.length +
+          (r.players.length - (r.mode === 'YouTube' ? 1 : 0)) +
           ' réponses</p>'
       if (play && ['Mime', 'Dessin', 'Défi', 'Bombe', 'Bluff'].includes(r.mode))
         h += '<p>Au tour de ' + esc(actor?.name) + '</p>'
@@ -542,6 +558,7 @@ s.on('state', (r) => {
                 '" ' +
                 (!play ||
                 tv ||
+                !!r.video ||
                 r.paused ||
                 r.answer !== undefined ||
                 (r.mode === 'Bombe' && (!mine || x === me?.name))
@@ -584,7 +601,13 @@ s.on('state', (r) => {
       '<details><summary>🤫 Mission secrète</summary>' +
       esc(r.mission) +
       '</details>'
-  if (!lobby && !end && r.phase !== 'Décompte' && !play)
+  if (
+    !lobby &&
+    !end &&
+    r.phase !== 'Lecteur' &&
+    r.phase !== 'Décompte' &&
+    !play
+  )
     h += '<small>SUITE DANS <span id="clock"></span> S</small>'
   if (r.paused) h = '<h2>⏸ Pause</h2>' + h
   if (r.ranking) h = board(r) + h
@@ -596,6 +619,7 @@ s.on('state', (r) => {
     s.emit('pair', prompt('Code organisateur affiché sur la TV')),
   )
   click('launch', () => s.emit('launch'))
+  click('manualYT', () => ctrl('manualYT'))
   click('reset', () => ctrl('reset'))
   click('none', () => ctrl('winner'))
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -635,3 +659,133 @@ function closed() {
 s.on('closed', closed)
 s.on('disconnect', closed)
 s.on('connect_error', closed)
+let clipList = [],
+  ytPlayer,
+  ytId,
+  ytLoading
+function youtubeConfig() {
+  return {
+    categories: [...document.querySelectorAll('#ytCats input:checked')].map(
+      (b) => b.value,
+    ),
+    from: +$('ytFrom').value,
+    to: +$('ytTo').value,
+    count: +$('ytCount').value,
+    artist: $('ytArtist').value.trim(),
+    byArtist: $('ytQuestion').value === 'artist',
+  }
+}
+function countClips() {
+  const c = youtubeConfig(),
+    n = clipList.filter(
+      (t) =>
+        (!c.categories.length || c.categories.includes(t.category)) &&
+        t.year >= c.from &&
+        t.year <= c.to &&
+        t.artist.toLowerCase().includes(c.artist.toLowerCase()),
+    ).length
+  $('ytTotal').textContent =
+    n +
+    ' clips disponibles · ' +
+    Math.min(n, c.count) +
+    ' en jeu sans répétition'
+}
+$('ytSetup').oninput = countClips
+fetch('/clips')
+  .then((r) => r.json())
+  .then((list) => {
+    clipList = list
+    for (const name of new Set(list.map((t) => t.category))) {
+      const l = document.createElement('label'),
+        b = document.createElement('input')
+      b.type = 'checkbox'
+      b.value = name
+      l.append(b, name)
+      $('ytCats').append(l)
+    }
+    countClips()
+  })
+  .catch(() => {
+    $('ytTotal').textContent = 'Sélection indisponible.'
+  })
+function loadYoutube() {
+  if (window.YT?.Player) return Promise.resolve()
+  if (ytLoading) return ytLoading
+  ytLoading = new Promise((resolve, reject) => {
+    window.onYouTubeIframeAPIReady = resolve
+    const script = document.createElement('script')
+    script.src = 'https://www.youtube.com/iframe_api'
+    script.onerror = reject
+    document.head.append(script)
+    setTimeout(() => reject(Error('timeout')), 12000)
+  })
+  return ytLoading
+}
+click('ytSkip', () => {
+  if (state.paused) ctrl('pause')
+  ctrl('skip')
+})
+async function syncYoutube(r) {
+  const box = $('ytBox'),
+    id = r.video?.id
+  if (!box) return
+  if (id === ytId) {
+    if (id && r.paused) ytPlayer?.pauseVideo?.()
+    return
+  }
+  ytId = id
+  ytPlayer?.destroy?.()
+  ytPlayer = null
+  box.hidden = !id
+  if (!id) return
+  $('ytExternal').href = 'https://www.youtube.com/watch?v=' + id + '&t=35s'
+  const tip = $('ytTip')
+  tip.textContent = 'Chargement du lecteur YouTube…'
+  const placeholder = document.createElement('div')
+  document.getElementById('ytPlayer')?.remove()
+  placeholder.id = 'ytPlayer'
+  box.prepend(placeholder)
+  try {
+    await loadYoutube()
+    if (ytId !== id) return
+    ytPlayer = new YT.Player(placeholder, {
+      width: '100%',
+      height: 245,
+      videoId: id,
+      playerVars: { playsinline: 1, origin: location.origin, start: 35 },
+      events: {
+        onReady: () => {
+          tip.textContent =
+            'Appuie sur ▶ pour lancer les 15 secondes. Garde le lecteur visible.'
+        },
+        onStateChange: (e) => {
+          if (ytId !== id) return
+          if (e.data === YT.PlayerState.PLAYING) {
+            if (state.phase === 'Lecteur') s.emit('playing', state.step)
+            else if (state.paused) ctrl('pause')
+            tip.textContent =
+              'Lecture en cours · ' + r.video.artist + ' — ' + r.video.title
+          }
+          if (
+            e.data === YT.PlayerState.PAUSED &&
+            state.phase === 'Jeu' &&
+            !state.paused
+          )
+            ctrl('pause')
+          if (e.data === YT.PlayerState.ENDED && state.phase === 'Jeu')
+            ctrl('next')
+        },
+        onError: (e) => {
+          tip.textContent =
+            'Intégration indisponible (' +
+            e.data +
+            '). Ouvre YouTube ci-dessous, puis lance le chrono sur la TV et arrête la vidéo après la manche.'
+        },
+      },
+    })
+  } catch {
+    ytLoading = null
+    tip.textContent =
+      'Lecteur inaccessible. Vérifie la connexion ou passe ce clip.'
+  }
+}

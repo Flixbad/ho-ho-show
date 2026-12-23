@@ -77,6 +77,7 @@ const missions = [
 ]
 const quiz = (m) => ['Quiz', 'Finale'].includes(m)
 function plan(cfg, players) {
+  if (cfg.mode === 'YouTube') return require('./youtube').plan(cfg, mix)
   const list = plans[cfg.mode] || cfg.list
   if (typeof list !== 'string' || list.length > 400)
     throw Error('Choisis tes jeux.')
@@ -238,6 +239,10 @@ module.exports = function attach(io, rooms, scale = 1) {
           step,
           media,
           total: rounds.length,
+          video:
+            me && me.id === r.remote && ['Lecteur', 'Jeu'].includes(phase)
+              ? round?.q?.video
+              : undefined,
           track:
             !me && ['Décompte', 'Jeu'].includes(phase)
               ? round?.q?.playURL
@@ -325,6 +330,7 @@ module.exports = function attach(io, rooms, scale = 1) {
           r.values = mix([0, 100, 300])
         }
       }
+      if (q?.video) return phase('Lecteur', 0)
       phase('Décompte', 3)
     }
     function reveal(winner, skip = false) {
@@ -336,7 +342,12 @@ module.exports = function attach(io, rooms, scale = 1) {
       r.result = skip
         ? 'Tour passé'
         : r.correct !== null
-          ? options[r.correct] +
+          ? (r.rounds[r.idx]?.q?.video
+              ? [
+                  r.rounds[r.idx].q.video.artist,
+                  r.rounds[r.idx].q.video.title,
+                ].join(' · ')
+              : options[r.correct]) +
             (r.rounds[r.idx]?.q?.track?.work &&
             r.rounds[r.idx].q.track.work === options[r.correct]
               ? ' · ' + r.rounds[r.idx].q.track.title
@@ -380,6 +391,7 @@ module.exports = function attach(io, rooms, scale = 1) {
         case 'Classement':
           begin()
           break
+        case 'Lecteur':
         case 'Décompte':
           phase(
             'Jeu',
@@ -459,6 +471,10 @@ module.exports = function attach(io, rooms, scale = 1) {
       if (!alive() || !admin() || r.phase !== 'Salon' || !r.players.length)
         return emit('Il faut au moins un joueur.')
       try {
+        if (cfg?.mode === 'YouTube' && !r.remote)
+          return emit(
+            'Associe le téléphone organisateur avec le code de la TV avant de lancer YouTube.',
+          )
         r.rounds = plan(cfg || {}, r.players)
       } catch (e) {
         return emit(e.message)
@@ -468,7 +484,18 @@ module.exports = function attach(io, rooms, scale = 1) {
       r.players.forEach((x) => (x.score = 0))
       phase('Introduction', 5)
     })
+    s.on('playing', (step) => {
+      if (
+        alive() &&
+        p &&
+        r.remote === p.id &&
+        r.phase === 'Lecteur' &&
+        step === r.step
+      )
+        advance()
+    })
     s.on('answer', (d) => {
+      if (r?.mode === 'YouTube' && r.remote === s.id) return
       if (
         !alive() ||
         !p ||
@@ -494,7 +521,10 @@ module.exports = function attach(io, rooms, scale = 1) {
           100 +
           Math.round(100 * Math.min(1, (r.until - Date.now()) / r.duration))
         r.answers.set(p.id, i)
-        if (r.correct !== null && r.answers.size === r.players.length)
+        if (
+          r.correct !== null &&
+          r.answers.size === r.players.length - (r.mode === 'YouTube' ? 1 : 0)
+        )
           schedule(Math.min(800 * scale, r.until - Date.now()))
       }
       send()
@@ -515,7 +545,10 @@ module.exports = function attach(io, rooms, scale = 1) {
     function remove(id) {
       r.players = r.players.filter((x) => x.id !== id)
       r.answers.delete(id)
-      if (id === r.remote) r.remote = null
+      if (id === r.remote) {
+        r.remote = null
+        if (r.rounds[0]?.q?.video) return finish()
+      }
       if (!r.players.length && r.phase !== 'Salon') return finish()
       if (r.actor === id) r.actor = r.players[0]?.id
       if (r.spy === id && r.mode === 'Imposteur' && r.phase === 'Jeu')
@@ -535,8 +568,10 @@ module.exports = function attach(io, rooms, scale = 1) {
         r.mode = ''
         r.players.forEach((x) => (x.score = x.gain = 0))
         return phase('Salon', 0)
-      } else if (cmd === 'unpair' && tv()) r.remote = null
+      } else if (cmd === 'unpair' && tv() && r.phase === 'Salon')
+        r.remote = null
       else if (['Salon', 'Podium'].includes(r.phase)) return
+      else if (cmd === 'pause' && r.phase === 'Lecteur') return
       else if (cmd === 'pause') {
         if (r.paused) {
           r.paused = false
@@ -551,8 +586,10 @@ module.exports = function attach(io, rooms, scale = 1) {
       else if (!r.paused) {
         if (cmd === 'winner' && r.phase === 'Jeu' && !r.options.length)
           return reveal(value)
-        if (cmd === 'next') return advance()
-        if (cmd === 'skip' && ['Jeu', 'Décompte'].includes(r.phase))
+        if (cmd === 'manualYT' && tv() && r.phase === 'Lecteur')
+          return advance()
+        if (cmd === 'next' && r.phase !== 'Lecteur') return advance()
+        if (cmd === 'skip' && ['Jeu', 'Décompte', 'Lecteur'].includes(r.phase))
           return reveal(null, true)
         if (cmd === 'block') {
           const b = r.rounds[r.idx].block

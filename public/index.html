@@ -32,6 +32,20 @@
       <button class="red">Rejoindre</button>
     </form>
     <section hidden id="room">
+      <div id="ytBox" hidden>
+        <div id="ytPlayer"></div>
+        <p id="ytTip"></p>
+        <p>
+          <a
+            id="ytExternal"
+            style="color: #ffdc91"
+            target="_blank"
+            rel="noopener"
+            >Ouvrir dans YouTube ↗</a
+          >
+        </p>
+        <button id="ytSkip">Passer ce clip</button>
+      </div>
       <div id="view"></div>
       <div id="media"></div>
       <form id="settings" hidden>
@@ -39,6 +53,7 @@
         <select id="mode" aria-label="Programme">
           <option>Quiz uniquement</option>
           <option>Blind test</option>
+          <option value="YouTube">Blind test YouTube · Essai</option>
           <option>Express</option>
           <option>Grande soirée</option>
           <option>Réveillon</option>
@@ -55,6 +70,52 @@
           <option value="10">10 morceaux</option>
           <option value="15">15 morceaux</option>
         </select>
+        <section id="ytSetup" hidden>
+          <p>
+            Associe un téléphone organisateur à la TV. Connecte ce téléphone à
+            une enceinte et garde le lecteur YouTube visible. L’organisateur
+            connaît les réponses et ne marque pas de points.
+          </p>
+          <div id="ytCats"></div>
+          <label
+            >De
+            <input
+              id="ytFrom"
+              type="number"
+              min="1970"
+              max="2026"
+              value="1970"
+              style="width: 7em"
+          /></label>
+          <label
+            >à
+            <input
+              id="ytTo"
+              type="number"
+              min="1970"
+              max="2026"
+              value="2026"
+              style="width: 7em"
+          /></label>
+          <input
+            id="ytArtist"
+            placeholder="Filtrer par artiste"
+            maxlength="60"
+          />
+          <select id="ytQuestion">
+            <option value="title">Devine le titre</option>
+            <option value="artist">Devine l’artiste</option>
+          </select>
+          <select id="ytCount">
+            <option>5</option>
+            <option>1</option>
+            <option>3</option>
+            <option>10</option>
+            <option>15</option>
+          </select>
+          clips
+          <p id="ytTotal"></p>
+        </section>
         <p id="summary"></p>
         <div id="builder" hidden></div>
         <details>
