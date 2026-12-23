@@ -3,7 +3,18 @@ const app = require('express')(),
 const io = new (require('socket.io').Server)(http),
   qr = require('qrcode')
 const rooms = new Map()
-app.use(require('express').static(require('path').join(__dirname, 'public')))
+const publicDir = require('path').join(__dirname, 'public')
+const read = file => require('fs').readFileSync(require('path').join(publicDir, file))
+let page = read('index.html').toString()
+for (const file of ['game.js', 'style.css']) {
+  const data = read(file)
+  const version = require('crypto').createHash('sha256').update(data).digest('hex').slice(0,16)
+  const url = '/' + version + '.' + file
+  page = page.replace('/' + file, url)
+  app.get(url, (req,res) => res.type(file).send(data))
+}
+app.get(['/', '/index.html'], (req,res) => res.set('Cache-Control','no-store').type('html').send(page))
+app.use(require('express').static(publicDir))
 app.get('/qr', async (req, res) => {
   const url = String(req.query.url)
   if (url.length > 300) return res.sendStatus(400)
