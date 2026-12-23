@@ -145,7 +145,36 @@ function plan(cfg, players) {
       r.q = q
     }
   if (!cfg.localMusic) {
-    const songs = require('./music.json')
+    const questions = {
+      title: 'Quel morceau entends-tu ?',
+      artist: 'Quel artiste écoute-t-on ?',
+      work: 'De quelle œuvre vient cet extrait ?',
+      year: 'Quelle est l’année de cette édition ?',
+    }
+    const field = Object.hasOwn(questions, cfg.challenge)
+      ? cfg.challenge
+      : 'title'
+    const cats = Array.isArray(cfg.genres) ? cfg.genres : []
+    const all = require('./library')
+      .catalog()
+      .filter((x) => x[field])
+    const songs = all.filter(
+      (x) =>
+        (!cats.length || cats.includes(x.category)) &&
+        (!cfg.difficulty || Number(cfg.difficulty) === x.level),
+    )
+    const choices = [
+      ...new Set([...songs, ...all].map((x) => String(x[field]))),
+    ]
+    if (
+      rounds.some((x) => x.mode === 'Blind test') &&
+      (!songs.length || choices.length < 4)
+    )
+      throw Error(
+        'Pas assez d’extraits jouables pour ce défi. Choisis un autre filtre ou le défi Titre.',
+      )
+    const pool = [...new Set(songs.map((x) => String(x[field])))]
+    if (pool.length < 4) pool.push(...choices.filter((x) => !pool.includes(x)))
     let deck = mix(songs),
       last
     for (const round of rounds.filter((x) => x.mode === 'Blind test')) {
@@ -157,9 +186,10 @@ function plan(cfg, players) {
       last = track
       round.q = {
         track,
-        text: 'Quel morceau entends-tu ?',
-        correct: track.title,
-        pool: songs.map((x) => x.title),
+        text: questions[field],
+        seconds: cfg.flash ? 5 : track.seconds || 20,
+        correct: String(track[field]),
+        pool,
       }
     }
   }
@@ -210,7 +240,7 @@ module.exports = function attach(io, rooms, scale = 1) {
           total: rounds.length,
           track:
             !me && ['Décompte', 'Jeu'].includes(phase)
-              ? round?.q?.track?.url
+              ? round?.q?.playURL
               : undefined,
           source: phase === 'Résultats' ? round?.q?.track?.source : undefined,
           count: round?.count,
@@ -278,6 +308,7 @@ module.exports = function attach(io, rooms, scale = 1) {
       r.word = words[(r.seed + r.idx) % words.length]
       r.media = i
       if (q) {
+        if (q.track) q.playURL = require('./library').trackURL(q.track)
         r.title = q.text
         r.options = mix([
           q.correct,
@@ -349,7 +380,7 @@ module.exports = function attach(io, rooms, scale = 1) {
           phase(
             'Jeu',
             r.correct !== null
-              ? 20
+              ? r.rounds[r.idx].q?.seconds || 20
               : r.mode === 'Bombe'
                 ? randomInt(14, 31)
                 : r.options.length && r.mode !== 'Imposteur'

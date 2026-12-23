@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>La discothèque · Ho Ho Show</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: auto;
+        max-width: 1320px;
+        padding: 24px;
+        color: #fff8ee;
+        background:
+          radial-gradient(ellipse at 75% 0, #223859, transparent 58%), #08132a;
+        font: 16px/1.45 system-ui;
+        min-height: 100vh;
+      }
+      header,
+      .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      header {
+        border-bottom: 1px solid #ffffff25;
+        padding-bottom: 18px;
+      }
+      strong {
+        font: bold italic 25px Georgia;
+      }
+      a,
+      small,
+      summary {
+        color: #ffd591;
+      }
+      summary {
+        cursor: pointer;
+      }
+      h1 {
+        font: bold clamp(32px, 5vw, 56px) Georgia;
+        letter-spacing: -0.04em;
+        margin: 28px 0 8px;
+      }
+      h2 {
+        font: bold 26px Georgia;
+        margin: 4px 0 18px;
+      }
+      input,
+      select,
+      button {
+        background: #0b1933;
+        color: white;
+        border: 1px solid #ffffff36;
+        border-radius: 10px;
+        font: inherit;
+        padding: 10px;
+        max-width: 100%;
+      }
+      button {
+        background: #28405e;
+        cursor: pointer;
+        font-weight: 650;
+      }
+      button:hover,
+      button:focus {
+        border-color: #ffdc91;
+      }
+      button.main {
+        background: #ffd591;
+        color: #351c0a;
+        border: none;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      #auth,
+      aside,
+      article,
+      details {
+        background: #10213ce8;
+        border: 1px solid #ffffff1f;
+        border-radius: 18px;
+        padding: 20px;
+        margin-top: 16px;
+      }
+      #auth {
+        max-width: 460px;
+        margin: 12vh auto;
+      }
+      #auth input {
+        width: 100%;
+        margin-bottom: 15px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 1.55fr 1fr;
+        gap: 20px;
+      }
+      article,
+      aside {
+        min-width: 0;
+      }
+      aside {
+        align-self: start;
+      }
+      #q {
+        flex: 1;
+        min-width: 140px;
+      }
+      #results button {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid #ffffff19;
+        width: 100%;
+        text-align: left;
+        border-radius: 0;
+        padding: 13px 6px;
+        gap: 8px;
+        overflow-wrap: anywhere;
+      }
+      #results button:hover,
+      #results .active {
+        background: #233b60;
+      }
+      span {
+        font-size: 14px;
+        color: #b9c9de;
+        font-weight: 400;
+        display: block;
+      }
+      b {
+        color: #90e2c6;
+        font-size: 13px;
+      }
+      #edit label {
+        display: block;
+        font-size: 14px;
+        color: #cedbed;
+        margin: 10px 0;
+      }
+      #edit input:not([type='checkbox']),
+      #edit select {
+        width: 100%;
+        display: block;
+        margin-top: 3px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      audio {
+        width: 100%;
+        margin: 12px 0;
+      }
+      #stats {
+        color: #ffdc91;
+      }
+      #msg:not(:empty) {
+        position: sticky;
+        top: 8px;
+        z-index: 2;
+        background: #fff2cf;
+        color: #381d07;
+        padding: 12px;
+        border-radius: 10px;
+        white-space: pre-wrap;
+      }
+      #coverImg {
+        width: 72px;
+        border-radius: 9px;
+        float: right;
+      }
+      p {
+        color: #cedbed;
+      }
+      #pages {
+        margin-top: 14px;
+      }
+      #batchLog {
+        max-height: 180px;
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+      @media (max-width: 850px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        body {
+          padding: 12px;
+        }
+        article,
+        aside {
+          padding: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header><strong>✦ Ho Ho Show</strong><a href="/">Retour au jeu</a></header>
+    <div id="msg" role="status"></div>
+    <form id="auth">
+      <small>ESPACE PRIVÉ</small>
+      <h2>La discothèque</h2>
+      <input
+        id="key"
+        type="password"
+        required
+        placeholder="Code d’administration"
+        autocomplete="current-password"
+      /><button class="main">Ouvrir le catalogue</button>
+    </form>
+    <main hidden id="panel">
+      <div class="bar">
+        <h1>La discothèque</h1>
+        <button id="logout">Déconnexion</button>
+      </div>
+      <div class="bar">
+        <div id="stats"></div>
+        <button id="new">＋ Ajouter un titre</button>
+      </div>
+      <details>
+        <summary>Importer une liste CSV ou des extraits audio en lot</summary>
+        <p>
+          CSV UTF-8, virgule ou point-virgule. En-têtes anglais. Les doublons
+          titre + artiste sont ignorés.
+        </p>
+        <a href="/exemple.csv" download>Télécharger le modèle</a>
+        <input type="file" id="csv" accept=".csv" /><button id="import">
+          Importer les fiches
+        </button>
+        <p>
+          Nomme chaque fichier « Artiste - Titre.mp3 » ou « Titre.mp3 » si le
+          titre est unique. Seules les correspondances exactes sans audio sont
+          importées. Les 20 premières secondes sont préparées sur cet appareil.
+        </p>
+        <input id="batch" type="file" accept="audio/*" multiple /><button
+          id="upload"
+        >
+          Importer les extraits
+        </button>
+        <div id="batchLog"></div>
+      </details>
+      <p>
+        <label
+          ><input id="rights" type="checkbox" /> Je suis autorisé à héberger et
+          diffuser les extraits que j’ajoute dans le jeu.</label
+        >
+      </p>
+      <div class="layout">
+        <article>
+          <div class="bar">
+            <input
+              id="q"
+              type="search"
+              placeholder="Titre, artiste ou œuvre"
+            /><select id="filter"></select
+            ><select id="status">
+              <option value="">Tous les états</option>
+              <option>Jouable</option>
+              <option>À compléter</option>
+              <option>Masqué</option>
+            </select>
+          </div>
+          <p id="total"></p>
+          <div id="results"></div>
+          <div class="bar" id="pages">
+            <button id="prev">← Retour</button><span id="page"></span
+            ><button id="next">Suite →</button>
+          </div>
+        </article>
+        <aside id="editor">
+          <img hidden id="coverImg" alt="Pochette" />
+          <h2 id="heading">Fiche du morceau</h2>
+          <form id="edit">
+            <label>Titre<input id="title" maxlength="190" required /></label
+            ><label>Artiste<input id="artist" maxlength="190" /></label
+            ><label>Film, jeu ou dessin animé<input id="work" /></label
+            ><label
+              >Catégorie · saisis un nom pour en créer une<input
+                id="category"
+                list="cats"
+                required /></label
+            ><datalist id="cats"></datalist>
+            <div class="pair">
+              <label
+                >Année de l’édition<input
+                  id="year"
+                  type="number"
+                  min="1000"
+                  max="2100" /></label
+              ><label
+                >Difficulté<select id="level">
+                  <option value="1">Facile</option>
+                  <option value="2">Intermédiaire</option>
+                  <option value="3">Difficile</option>
+                </select></label
+              >
+            </div>
+            <label>Lien officiel<input type="url" id="source" /></label
+            ><a id="visit" target="_blank" rel="noopener noreferrer"
+              >Ouvrir la source ↗</a
+            ><label>URL de la pochette<input id="cover" type="url" /></label
+            ><label
+              ><input id="enabled" type="checkbox" checked /> Activer dans le
+              jeu si un extrait est disponible</label
+            ><button class="main">Enregistrer la fiche</button>
+          </form>
+          <section id="clip">
+            <p id="info"></p>
+            <audio controls id="player" preload="none"></audio>
+            <div id="local">
+              <input type="file" id="file" accept="audio/*" />
+              <div class="pair">
+                <label
+                  >Début (s)<input
+                    type="number"
+                    id="start"
+                    min="0"
+                    value="0"
+                    max="86400" /></label
+                ><label
+                  >Durée (5 à 20 s)<input
+                    type="number"
+                    min="5"
+                    max="20"
+                    id="seconds"
+                    value="20"
+                /></label>
+              </div>
+              <div class="bar">
+                <button id="preview">Écouter la coupe</button
+                ><button id="send">Publier l’extrait</button>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <script src="/admin-ui.js"></script>
+  </body>
+</html>

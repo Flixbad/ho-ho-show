@@ -104,3 +104,14 @@ test('Blind test en ligne sans doublons et fichiers locaux', () => {
     undefined,
   )
 })
+
+test('Fiches musicales et filtres', () => {
+  const { clean } = require('./library')
+  assert.equal(
+    clean({ title: 'Noël', artist: 'Test' })[0],
+    clean({ title: ' NOEL ', artist: 'Test' })[0],
+  )
+  assert.throws(() => clean({ title: 'Test', source: 'javascript:alert(1)' }))
+  assert.throws(() => plan({ list: 'Blind test:2', genres: ['Inconnu'] }, [1]))
+  assert.equal(plan({ list: 'Blind test:5', flash: true }, [1])[0].q.seconds, 5)
+})

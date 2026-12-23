@@ -1,0 +1,294 @@
+const express = require('express')
+const crypto = require('node:crypto')
+const { parse } = require('csv-parse/sync')
+const mysql = require('mysql2/promise')
+const originals = require('./music.json').map((t) => ({
+  ...t,
+  category: 'Noël',
+  artist: '',
+  work: '',
+  level: 1,
+}))
+let playable = originals
+const links = new Map()
+function trackURL(t) {
+  if (t.url) return t.url
+  const id = crypto.randomUUID()
+  links.set(id, t.id)
+  setTimeout(() => links.delete(id), 120000).unref()
+  return '/clip/' + id
+}
+function catalog() {
+  return playable
+}
+function clean(x) {
+  const str = (v, n = 190) =>
+    String(v ?? '')
+      .trim()
+      .slice(0, n)
+  const title = str(x.title),
+    artist = str(x.artist),
+    category = str(x.category, 80) || 'Divers'
+  const year = Number(x.year) || null
+  if (
+    !title ||
+    (year && (!Number.isInteger(year) || year < 1000 || year > 2100))
+  )
+    throw Error('Titre ou année invalide')
+  const key = crypto
+    .createHash('sha256')
+    .update(
+      [artist, title]
+        .map((v) =>
+          v
+            .normalize('NFD')
+            .replace(/\p{M}/gu, '')
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]/gu, ''),
+        )
+        .join('|'),
+    )
+    .digest('hex')
+  const link = (v) => {
+    if (!v) return ''
+    const url = new URL(v)
+    if (url.protocol !== 'https:' || url.username || url.password)
+      throw Error('Lien HTTPS requis')
+    return str(url.href, 1000)
+  }
+  return [
+    key,
+    title,
+    artist,
+    category,
+    year,
+    str(x.work),
+    [1, 2, 3].includes(+x.level) ? +x.level : 1,
+    link(x.source),
+    link(x.cover),
+  ]
+}
+const cols =
+  'fingerprint,title,artist,category,yr,workname,difficulty,source,cover'
+const fields =
+  'id,title,artist,category,yr AS year,workname AS work,difficulty AS level,source,cover,enabled,start_sec AS startSec,seconds,stream,has_audio AS hasAudio'
+async function add(db, rows) {
+  const values = rows.map(clean)
+  let count = 0
+  for (let i = 0; i < values.length; i += 100) {
+    const [res] = await db.query(
+      'INSERT INTO hhs_tracks (' +
+        cols +
+        ') VALUES ? ON DUPLICATE KEY UPDATE id=id',
+      [values.slice(i, i + 100)],
+    )
+    count += res.affectedRows
+  }
+  return count
+}
+function attach(app) {
+  const env = process.env
+  const ui = require('fs').readFileSync(__dirname + '/public/admin-ui.js')
+  const uiURL =
+    '/' +
+    crypto.createHash('sha256').update(ui).digest('hex').slice(0, 16) +
+    '.admin-ui.js'
+  app.get(uiURL, (req, res) => res.type('js').send(ui))
+  app.get('/admin', (req, res) =>
+    res
+      .set({
+        'Cache-Control': 'no-store',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy':
+          "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: https://upload.wikimedia.org; img-src https:; frame-ancestors 'none'; base-uri 'none'",
+      })
+      .type('html')
+      .send(
+        require('fs')
+          .readFileSync(__dirname + '/admin.html', 'utf8')
+          .replace('/admin-ui.js', uiURL),
+      ),
+  )
+  app.get('/music-options', (req, res) =>
+    res
+      .set('Cache-Control', 'no-store')
+      .json([...new Set(playable.map((t) => t.category))]),
+  )
+  if (!env.HHS_USER || !env.HHS_DB || !env.HHS_PASSWORD || !env.HHS_ADMIN_HASH)
+    return
+  const pool = mysql.createPool({
+    host: '127.0.0.1',
+    user: env.HHS_USER,
+    password: env.HHS_PASSWORD,
+    database: env.HHS_DB,
+    charset: 'utf8mb4',
+    connectionLimit: 4,
+    flags: '-FOUND_ROWS',
+    connectTimeout: 7000,
+  })
+  async function refresh() {
+    const [rows] = await pool.query(
+      'SELECT ' +
+        fields +
+        ' FROM hhs_tracks WHERE enabled=1 AND (stream IS NOT NULL OR has_audio=1)',
+    )
+    playable = rows.map((x) => ({ ...x, url: x.hasAudio ? null : x.stream }))
+  }
+  let ready
+  async function init() {
+    await pool.query(`CREATE TABLE IF NOT EXISTS hhs_tracks (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,fingerprint CHAR(64) NOT NULL UNIQUE,
+  title VARCHAR(190) NOT NULL,artist VARCHAR(190) NOT NULL,category VARCHAR(80) NOT NULL,
+  yr SMALLINT,workname VARCHAR(190),difficulty TINYINT,source VARCHAR(1000),cover VARCHAR(1000),
+  enabled TINYINT DEFAULT 1,stream VARCHAR(1000),has_audio TINYINT DEFAULT 0,
+  start_sec INT DEFAULT 0,seconds INT DEFAULT 20,clip MEDIUMBLOB
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+    const [[{ n }]] = await pool.query('SELECT COUNT(*) n FROM hhs_tracks')
+    if (!n) {
+      const rows = originals.map((x) => [...clean(x), x.url])
+      await pool.query(
+        'INSERT INTO hhs_tracks (' +
+          cols +
+          ',stream) VALUES ? ON DUPLICATE KEY UPDATE id=id',
+        [rows],
+      )
+    }
+    await refresh()
+  }
+  function ensure() {
+    return (ready ??= init().catch((e) => {
+      ready = null
+      console.error('MySQL', e.code)
+      throw e
+    }))
+  }
+  ensure().catch(() => {})
+  async function clip(res, id) {
+    const [[row]] = await pool.execute(
+      'SELECT clip FROM hhs_tracks WHERE id=?',
+      [id],
+    )
+    if (!row?.clip) return res.sendStatus(404)
+    res
+      .set({
+        'Content-Type': 'audio/wav',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, no-store',
+      })
+      .send(row.clip)
+  }
+  app.get('/clip/:token', (req, res) =>
+    links.has(req.params.token)
+      ? clip(res, links.get(req.params.token))
+      : res.sendStatus(404),
+  )
+  const router = express.Router()
+  app.use('/private', router)
+  router.use(async (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store')
+    const h = crypto
+      .createHash('sha256')
+      .update(req.get('X-HoHo-Key') || '')
+      .digest()
+    const expected = Buffer.from(env.HHS_ADMIN_HASH, 'hex')
+    if (expected.length !== 32 || !crypto.timingSafeEqual(h, expected))
+      return res.sendStatus(401)
+    await ensure()
+    next()
+  })
+  router.get('/list', async (req, res) => {
+    const [rows] = await pool.query(
+      'SELECT ' + fields + ' FROM hhs_tracks ORDER BY title',
+    )
+    res.json(rows)
+  })
+  router.post(
+    '/import',
+    express.text({ type: 'text/csv', limit: '5mb' }),
+    async (req, res) => {
+      const rows = parse(req.body, {
+        bom: true,
+        columns: true,
+        skip_empty_lines: true,
+        trim: true,
+        delimiter: req.body.split('\n')[0].includes(';') ? ';' : ',',
+      })
+      if (!rows.length || rows.length > 6000) return res.sendStatus(400)
+      const count = await add(pool, rows)
+      res.json({ count, duplicates: rows.length - count })
+    },
+  )
+  router.post('/track', express.json({ limit: '16kb' }), async (req, res) => {
+    const x = req.body,
+      values = clean(x)
+    let id = x.id
+    if (x.id) {
+      await pool.execute(
+        'UPDATE hhs_tracks SET ' +
+          cols
+            .split(',')
+            .map((k) => k + '=?')
+            .join(',') +
+          ',enabled=? WHERE id=?',
+        [...values, x.enabled ? 1 : 0, Number(x.id)],
+      )
+    } else {
+      const [result] = await pool.execute(
+        'INSERT INTO hhs_tracks (' +
+          cols +
+          ',enabled) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [...values, x.enabled ? 1 : 0],
+      )
+      id = result.insertId
+    }
+    await refresh()
+    res.json({ ok: true, id })
+  })
+  router.get('/audio/:id', (req, res) => clip(res, +req.params.id))
+  router.post(
+    '/audio/:id',
+    express.raw({ type: 'audio/wav', limit: '1mb' }),
+    async (req, res) => {
+      const data = req.body,
+        start = Number(req.query.start)
+      if (
+        !Buffer.isBuffer(data) ||
+        data.length < 44 ||
+        data.toString('ascii', 0, 4) !== 'RIFF' ||
+        data.toString('ascii', 8, 16) !== 'WAVEfmt ' ||
+        data.readUInt32LE(24) !== 22050 ||
+        data.readUInt16LE(20) !== 1 ||
+        data.readUInt16LE(22) !== 1 ||
+        data.readUInt16LE(34) !== 16 ||
+        data.readUInt32LE(40) !== data.length - 44 ||
+        !Number.isInteger(start) ||
+        start < 0 ||
+        start > 86400
+      )
+        return res.sendStatus(400)
+      const seconds = (data.length - 44) / 44100
+      if (!Number.isInteger(seconds) || seconds < 5 || seconds > 20)
+        return res.sendStatus(400)
+      const [result] = await pool.execute(
+        'UPDATE hhs_tracks SET clip=?,start_sec=?,seconds=?,has_audio=1,enabled=1 WHERE id=? AND stream IS NULL',
+        [data, start, seconds, +req.params.id],
+      )
+      if (!result.affectedRows) return res.sendStatus(409)
+      await refresh()
+      res.json({ ok: true })
+    },
+  )
+  router.use((err, req, res, next) => {
+    console.error('Administration', err.code || err.name)
+    res
+      .status(400)
+      .json({
+        error:
+          err.code === 'ER_DUP_ENTRY'
+            ? 'Ce titre existe déjà.'
+            : 'Opération impossible. Vérifie le format et la connexion MySQL.',
+      })
+  })
+}
+module.exports = { attach, catalog, trackURL, clean }

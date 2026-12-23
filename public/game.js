@@ -140,6 +140,18 @@ fetch('/catalogue')
       )
       .join('')
   })
+fetch('/music-options')
+  .then((r) => r.json())
+  .then((list) => {
+    for (const name of list) {
+      const label = document.createElement('label'),
+        box = document.createElement('input')
+      box.type = 'checkbox'
+      box.value = name
+      label.append(box, name)
+      $('genres').append(label)
+    }
+  })
 $('mode').onchange = () => {
   const m = $('mode').value
   $('songs').hidden = m !== 'Blind test'
@@ -147,8 +159,7 @@ $('mode').onchange = () => {
   $('builder').hidden = m !== 'Personnalisé'
   $('summary').textContent =
     {
-      'Blind test':
-        '🎧 Noël · Tirage aléatoire sur Wikimedia Commons · 20 s par morceau',
+      'Blind test': '🎧 Tirage aléatoire parmi les extraits jouables',
       Express: '6 questions · 3 votes · 3 questions finales',
       'Grande soirée': 'Quiz · Blind test · Vote · Cadeaux · Dessin · Finale',
       Réveillon: '12 jeux et une finale à points doublés',
@@ -179,6 +190,12 @@ $('settings').onsubmit = (e) => {
   )
     toggle()
   s.emit('start', {
+    genres: [...document.querySelectorAll('#genres input:checked')].map(
+      (x) => x.value,
+    ),
+    challenge: $('challenge').value,
+    difficulty: $('difficulty').value,
+    flash: $('flash').checked,
     localMusic: !!$('music').files.length,
     mode,
     list,
@@ -197,7 +214,7 @@ function audio() {
 function media(r) {
   const box = $('media')
   const old = box.querySelector('audio')
-  if (tv && r.track && old?.src === r.track) {
+  if (tv && r.track && old?.getAttribute('src') === r.track) {
     old.hidden = r.phase !== 'Jeu'
     return
   }
@@ -223,7 +240,7 @@ function media(r) {
   }
   if (tv && r.source) {
     const link = document.createElement('a')
-    link.textContent = 'Enregistrement · Wikimedia Commons'
+    link.textContent = 'Consulter la source du morceau'
     link.href = r.source
     link.style.color = 'white'
     link.target = '_blank'

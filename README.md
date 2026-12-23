@@ -32,3 +32,11 @@ Le mode Blind test propose 5, 10 ou 15 extraits de Noël de 20 secondes en strea
 Node.js 22 ou 24. Exécuter `npm ci`, `npm test`, puis `npm start`. Entrée Hostinger `server.js`, branche main, racine du dépôt, sans compilation. Utiliser une seule instance et le port fourni par PORT ou 3000. En local ouvrir l’adresse réseau du PC sur le port 3000 avant de scanner le QR.
 
 Les salons sont en mémoire. Garder les onglets ouverts. Une déconnexion supprime le joueur et son score. Fermer la TV ou redémarrer le serveur supprime le salon. Les codes sont destinés à un usage entre proches. Ne pas publier les médias privés.
+
+## Discothèque privée
+
+Ouvrir /admin avec le code personnel. Le serveur lit HHS_DB, HHS_USER, HHS_PASSWORD et HHS_ADMIN_HASH (SHA-256 hexadécimal du code aléatoire) depuis les variables Hostinger. Ne jamais placer ces valeurs dans le dépôt. La base hhs_tracks est initialisée au premier démarrage avec les 18 enregistrements Commons. Sans paramètres MySQL, le jeu fonctionne avec le catalogue intégré.
+
+Une référence est une fiche descriptive. Elle devient jouable une fois un extrait autorisé associé et la fiche activée. Le CSV reprend les colonnes de /exemple.csv. Pour le lot, utiliser Artiste - Titre.mp3. Le navigateur extrait du WAV mono 22 050 Hz avant envoi. Un extrait de 20 secondes occupe environ 882 ko. La base reste sur Hostinger lors des déploiements. Les joueurs peuvent entendre les extraits dans les parties publiques.
+
+Recharger le salon pour voir les nouvelles catégories. Les défis par artiste, œuvre et année demandent quatre réponses distinctes disponibles au catalogue. Le mode Flash dure cinq secondes. Les médias choisis localement sur la TV restent prioritaires.

@@ -70,9 +70,24 @@
           <input id="custom" placeholder="Question|Bonne réponse|B|C|D" />
         </details>
         <details>
-          <summary>Musiques et photos sur la TV</summary>
+          <summary>Blind test · Catégories, défis et médias</summary>
+          <p>Sans sélection, toutes les catégories jouables sont mélangées.</p>
+          <div id="genres"></div>
+          <select id="challenge" aria-label="Défi">
+            <option value="title">Devine le titre</option>
+            <option value="artist">Devine l’artiste</option>
+            <option value="work">Film, jeu ou dessin animé</option>
+            <option value="year">Année de l’édition</option>
+          </select>
+          <select id="difficulty" aria-label="Difficulté musicale">
+            <option value="">Tous niveaux</option>
+            <option value="1">Facile</option>
+            <option value="2">Intermédiaire</option>
+            <option value="3">Difficile</option>
+          </select>
+          <label><input type="checkbox" id="flash" />Flash · 5 secondes</label>
           <p>
-            Le blind test tire des chants de Noël en ligne. Pour les remplacer,
+            Le blind test tire des morceaux en ligne. Pour les remplacer,
             sélectionne tes propres extraits. Sans photo, montre une image à la
             table.
           </p>
