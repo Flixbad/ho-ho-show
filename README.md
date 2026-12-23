@@ -1,18 +1,34 @@
-# Ho Ho Show 🎄
+# Ho Ho Show · V2
 
-Jeu de soirée en français pour une TV et jusqu’à 30 téléphones. Prototype Node.js, une seule instance, salons en mémoire.
+Jeu de soirée en français. Une TV et jusqu’à 30 téléphones dans un salon privé par code, sans compte. Jouer à plusieurs pour les votes, le bluff, la bombe et l’imposteur.
 
-## Démarrer
+## Lancer une partie
 
-Node.js 22 ou 24. Exécuter `npm ci`, puis `npm start`. Tests avec `npm test`.
-Sur Hostinger, importer la branche main comme application Node.js, racine du dépôt, entrée server.js, sans compilation. Le serveur utilise PORT ou 3000. Les connexions Socket.IO doivent atteindre la même instance.
+1. Sur le PC relié à la TV, créer une partie, activer le son puis passer en plein écran.
+2. Chaque invité scanne le QR code et choisit un avatar et un pseudo distinct avant le départ.
+3. Pour piloter la soirée depuis un téléphone, ouvrir « Associer mon téléphone » sur la TV. Entrer le code organisateur sur un seul téléphone, puis refermer le panneau sur la TV.
+4. Sur la TV, choisir un programme, les filtres et les médias. Lancer depuis la TV ou le téléphone associé.
 
-Ouvrir l’URL publique sur le PC relié à la TV et créer une partie. En réseau local, utiliser l’adresse IP du PC avec le port 3000 à la place de localhost avant de générer le QR. Chaque invité scanne le code et choisit un pseudo distinct.
+| Programme | Contenu |
+|---|---|
+| Quiz uniquement | 10, 20, 30 ou 50 questions |
+| Express | 6 questions, 3 votes, 3 questions finales |
+| Grande soirée | 10 questions, 5 extraits, 5 votes, 3 cadeaux, un dessin par personne, 5 questions finales |
+| Réveillon | Les 12 jeux suivis de 5 questions finales |
+| Personnalisé | 0 à 50 tours par activité, 250 tours au total |
 
-## Animer
+La banque contient 250 associations dans les deux sens, soit 500 formulations sur 10 thèmes. Les niveaux sont indicatifs. Une question identique ne revient jamais dans la partie. Les filtres trop stricts sont signalés au lancement.
 
-Choisir les manches à la main. Pour une partie express, jouer cinq manches. Cocher ×2 pour la finale et terminer avec Podium. Pour personnaliser un quiz, séparer par | la question, la bonne réponse puis trois mauvaises réponses.
+## Pendant le jeu
 
-Les votes récompensent ceux qui ont choisi la réponse majoritaire. Le premier buzz s’affiche sur la TV. Pour les jeux à réponse orale, l’animateur clique sur le gagnant. Pour le bluff, le joueur désigné annonce deux vérités et un mensonge puis les autres devinent oralement. Pour la bombe, chacun donne un mot puis passe la main depuis son téléphone. Les missions se jouent sur l’honneur.
+Le quiz accorde 20 secondes, puis 100 à 200 points par bonne réponse selon la rapidité. La finale double ces points. Dès que tout le monde a répondu, le résultat arrive après un court délai. Les résultats restent cinq secondes et le classement sept secondes entre jeux.
 
-Photos et sons restent sur le navigateur de l’animateur. Ne pas ajouter de médias privés au dépôt. Garder les onglets ouverts. Une déconnexion efface le score du joueur et fermer la TV ou redémarrer le serveur supprime le salon. Utiliser entre proches, toute personne ayant le code peut entrer. Pas de sauvegarde ni de modération.
+La télécommande donne accès à la pause, au volume, au classement, à l’exclusion, au passage d’un tour sans points et au changement de jeu. Avancer écourte la phase actuelle. Pour les réponses orales, attribuer les points avant la fin des 60 secondes. Sans validation, aucun point. Le premier buzz apparaît à l’écran. Le bluff se joue oralement avec deux vérités et un mensonge. Les missions sont libres et sans score automatique.
+
+Pour le blind test et les photos, sélectionner les fichiers sur la TV. Ils restent locaux. Activer le son sur la TV et utiliser les commandes audio si la lecture automatique est bloquée. Sans fichiers, fredonner un air ou montrer une photo.
+
+## Serveur
+
+Node.js 22 ou 24. Exécuter `npm ci`, `npm test`, puis `npm start`. Entrée Hostinger `server.js`, branche main, racine du dépôt, sans compilation. Utiliser une seule instance et le port fourni par PORT ou 3000. En local ouvrir l’adresse réseau du PC sur le port 3000 avant de scanner le QR.
+
+Les salons sont en mémoire. Garder les onglets ouverts. Une déconnexion supprime le joueur et son score. Fermer la TV ou redémarrer le serveur supprime le salon. Les codes sont destinés à un usage entre proches. Ne pas publier les médias privés.

@@ -1,12 +1,92 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ho Ho Show</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#091937 url(chalet.png) center/cover fixed;color:ivory;font:600 clamp(16px,2vw,22px) system-ui;text-align:center;display:grid;place-items:center;min-height:100svh;padding:16px}
-main{width:min(100%,850px);min-width:0;background:#061635ed;border:1px solid #ffdc9188;border-radius:32px;padding:clamp(16px,3vw,36px);box-shadow:0 20px 70px #0008}
-main.home{width:min(440px,100%);background:radial-gradient(#071538dc,transparent);border:none;box-shadow:none}
-h1{font:italic 1000 clamp(58px,9vw,108px)/.86 Georgia;color:#fff4d6;text-shadow:0 5px #ad1629,0 10px 20px #000;margin:0 0 42px;transform:rotate(-5deg)}b,h2{color:#ffdc91}h2{margin:12px auto}button,input,select{max-width:100%;border:0;border-radius:16px;padding:14px;margin:6px 3px;font:bold 17px system-ui}button{background:#ffdf98;color:#371f18;cursor:pointer;box-shadow:0 4px #b97933}button:hover{filter:brightness(1.13)}button:first-child,.red{background:#c71e37;color:white;box-shadow:0 4px #821128}.home button{display:block;width:100%;margin:16px auto}img,canvas,video{max-width:100%;border-radius:14px}canvas{width:440px;background:white;touch-action:none}small{display:block;color:#ffdc91;letter-spacing:2px;margin:12px}p{overflow-wrap:anywhere}#media:empty{display:none}#media img{max-height:34vh}i{position:fixed;top:-5%;pointer-events:none;animation:fall 10s linear infinite;opacity:.6;z-index:-1}@keyframes fall{to{transform:translate(30px,110vh)}}@media(prefers-reduced-motion:reduce){i{display:none}}
-</style>
-<main id="box" class="home"><div id="view"></div><div id="media"></div><section id="controls" hidden>
-<select id="mode"></select><label><input id="dbl" type="checkbox">Points ×2</label>
-<div><input id="custom" hidden placeholder="Question|Bonne réponse|B|C|D"><input id="file" type="file" hidden></div>
-<button class="red" id="start">Lancer la manche</button><button id="end">Podium</button></section></main>
-<script src="/socket.io/socket.io.js"></script><script src="game.js"></script></html>
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Ho Ho Show · Le réveillon</title>
+  <link rel="stylesheet" href="/style.css" />
+  <header>
+    <strong>✦ Ho Ho Show</strong>
+    <nav>
+      <button id="sound">♫ Son coupé</button
+      ><button id="full">⛶ Plein écran</button>
+    </nav>
+  </header>
+  <main>
+    <section id="home">
+      <small>✦ LE GRAND RÉVEILLON ✦</small>
+      <h1>Ho Ho<br /><em>Show</em></h1>
+      <button id="create" class="red">Créer une partie sur la TV</button
+      ><button id="join">Rejoindre sur téléphone</button>
+    </section>
+    <form hidden id="login">
+      <h2>Entre dans le chalet</h2>
+      <input
+        placeholder="Code à 6 chiffres"
+        id="code"
+        inputmode="numeric"
+        pattern="[0-9]{6}"
+        required
+      /><input id="name" placeholder="Ton pseudo" maxlength="18" required />
+      <div id="avatars"></div>
+      <button class="red">Rejoindre</button>
+    </form>
+    <section hidden id="room">
+      <div id="view"></div>
+      <div id="media"></div>
+      <form id="settings" hidden>
+        <h3>Programme de la soirée</h3>
+        <select id="mode" aria-label="Programme">
+          <option>Quiz uniquement</option>
+          <option>Express</option>
+          <option>Grande soirée</option>
+          <option>Réveillon</option>
+          <option>Personnalisé</option>
+        </select>
+        <select id="count" aria-label="Questions">
+          <option value="10">10 questions</option>
+          <option value="20">20 questions</option>
+          <option value="30">30 questions</option>
+          <option value="50">50 questions</option>
+        </select>
+        <p id="summary"></p>
+        <div id="builder" hidden></div>
+        <details>
+          <summary>Catégorie, difficulté et question maison</summary>
+          <select id="category">
+            <option value="">Toutes les catégories</option></select
+          ><select id="level">
+            <option value="">Tous niveaux</option>
+            <option value="1">Facile</option>
+            <option value="2">Intermédiaire</option>
+            <option value="3">Difficile</option>
+          </select>
+          <input id="custom" placeholder="Question|Bonne réponse|B|C|D" />
+        </details>
+        <details>
+          <summary>Musiques et photos sur la TV</summary>
+          <p>
+            Choisis les extraits et les photos avant de lancer la partie. Sans
+            fichier, fredonne un air ou montre une photo à la table.
+          </p>
+          <label
+            >Blind test
+            <input type="file" id="music" multiple accept="audio/*" /></label
+          ><label
+            >Photos <input type="file" id="photos" multiple accept="image/*"
+          /></label>
+        </details>
+        <button class="red">Lancer la partie</button>
+      </form>
+      <div id="actions"></div>
+      <details hidden id="remote">
+        <summary>🎛 Télécommande</summary>
+        <div id="buttons"></div>
+        <label>Volume TV <input id="volume" type="range" /></label>
+        <div id="kick"></div>
+      </details>
+    </section>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/game.js"></script>
+</html>

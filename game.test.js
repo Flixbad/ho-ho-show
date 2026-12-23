@@ -1,23 +1,95 @@
-const test=require('node:test'),assert=require('node:assert/strict')
-const {http,io}=require('./app'),connect=require('socket.io-client').io
-test('TV et deux téléphones', {timeout:10000},async t=>{
- await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
- const url='http://127.0.0.1:'+http.address().port
- const [tv,a,b]=[0,1,2].map(()=>connect(url))
- t.after(()=>{for(const x of [tv,a,b])x.close();io.close()})
- const next=x=>new Promise(resolve=>x.once('state',resolve))
- const act=(event,data,x=tv)=>{const wait=next(tv);x.emit(event,data);return wait}
- const {code}=await act('create')
- assert.match(await (await fetch(url+'/qr?url='+url)).text(),/<svg/)
- await act('join',{code,name:'A'},a)
- await act('join',{code,name:'B'},b)
- const q=await act('start',{mode:'Quiz',double:true})
- await act('answer',q.options.indexOf('6'),a)
- await act('answer',q.options.indexOf('4'),b)
- assert.deepEqual((await act('reveal')).players.map(x=>x.score),[200,0])
- for(const mode of ['Bombe','Bluff','Vote','Cadeaux','Buzzer','Mime','Dessin','Imposteur','Défi','Photo','Blind test']){
-  assert.equal((await act('start',{mode})).mode,mode)
-  assert.equal((await act('reveal')).phase,'Résultats')
- }
- assert.equal((await act('end')).phase,'Podium')
+process.env.NODE_ENV = 'test'
+const test = require('node:test'),
+  assert = require('node:assert/strict')
+const { http, io } = require('./app'),
+  connect = require('socket.io-client').io
+const { plan, bank, games } = require('./engine')
+test('500 questions uniques et programmes', () => {
+  assert.equal(new Set(bank.map((x) => x.text)).size, 500)
+  for (const q of bank) {
+    assert.equal(new Set(q.pool).size, 5)
+    assert(q.pool.includes(q.correct))
+    assert([1, 2, 3].includes(q.level))
+  }
+  const people = [1, 2, 3]
+  for (const mode of ['Express', 'Grande soirée', 'Réveillon'])
+    assert(plan({ mode }, people).length >= 12)
+  assert.deepEqual(
+    new Set(plan({ mode: 'Réveillon' }, people).map((r) => r.mode)),
+    new Set(games),
+  )
+  for (const category of new Set(bank.map((q) => q.category))) {
+    const qs = plan({ list: 'Quiz:50', category }, people)
+    assert.equal(new Set(qs.map((r) => r.q.text)).size, 50)
+  }
+  assert.throws(() =>
+    plan({ list: 'Quiz:50', category: 'Noël', level: '1' }, people),
+  )
 })
+test(
+  'Salon, télécommande, pause, quiz automatique, finale et podium',
+  { timeout: 10000 },
+  async (t) => {
+    await new Promise((resolve) => http.listen(0, '127.0.0.1', resolve))
+    const url = 'http://127.0.0.1:' + http.address().port
+    const [tv, a, b] = [0, 1, 2].map(() => connect(url))
+    t.after(() => {
+      for (const x of [tv, a, b]) x.close()
+      io.close()
+    })
+    const next = (x, check = () => true) =>
+      new Promise((resolve) => {
+        function f(v) {
+          if (check(v)) {
+            x.off('state', f)
+            resolve(v)
+          }
+        }
+        x.on('state', f)
+      })
+    const act = (event, data, x = tv) => {
+      const wait = next(tv)
+      x.emit(event, data)
+      return wait
+    }
+    const { code, pin } = await act('create')
+    assert.match(await (await fetch(url + '/qr?url=' + url)).text(), /<svg/)
+    await act('join', { code, name: 'A' }, a)
+    await act('join', { code, name: 'B' }, b)
+    await act('pair', pin, a)
+    await act('start', { list: 'Quiz:2,Finale:1' })
+    await act('control', { cmd: 'pause' }, a)
+    await new Promise((r) => setTimeout(r, 250))
+    assert.equal(
+      (await act('control', { cmd: 'pause' }, a)).phase,
+      'Introduction',
+    )
+    const seen = new Set()
+    for (let n = 0; n < 3; n++) {
+      const q = await next(tv, (v) => v.phase === 'Jeu' && v.idx === n)
+      assert.equal(q.correct, undefined)
+      seen.add(q.title)
+      const i = q.options.indexOf(bank.find((x) => x.text === q.title).correct)
+      await act('answer', { step: q.step, i }, a)
+      await act('answer', { step: q.step, i: (i + 1) % 4 }, b)
+      const res = await next(tv, (v) => v.phase === 'Résultats')
+      assert(res.players[0].gain >= (n === 2 ? 200 : 100))
+      assert.equal(res.players[1].score, 0)
+    }
+    assert.equal(seen.size, 3)
+    await next(tv, (v) => v.phase === 'Podium')
+    await act('control', { cmd: 'reset' })
+    await act('start', { mode: 'Réveillon' })
+    for (const mode of games) {
+      const q = await next(tv, (v) => v.phase === 'Jeu')
+      assert.equal(q.mode, mode)
+      if (mode === 'Dessin') {
+        const artist = q.actor === a.id ? a : b
+        const line = new Promise((resolve) => tv.once('line', resolve))
+        artist.emit('line', [0, 0, 1, 1])
+        assert.deepEqual(await line, [0, 0, 1, 1])
+      }
+      await act('control', { cmd: 'block' }, a)
+    }
+  },
+)

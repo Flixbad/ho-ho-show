@@ -1,0 +1,300 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100svh;
+  background:
+    linear-gradient(#050f2822, #050e293d),
+    url(chalet.png) center/cover fixed #081631;
+  color: #fff9e6;
+  font: 600 clamp(16px, 1.35vw, 23px)/1.35 system-ui;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 3vw;
+  background: linear-gradient(#050812b8, transparent);
+}
+strong {
+  font: bold italic 26px Georgia;
+  text-shadow: 0 2px 6px black;
+}
+main {
+  display: grid;
+  place-items: center;
+  min-height: 85svh;
+  padding: 1rem;
+}
+#home {
+  padding: 2rem 1rem;
+  filter: drop-shadow(0 6px 12px #080918);
+}
+h1 {
+  font: italic 1000 clamp(80px, 11vw, 170px)/0.8 Georgia;
+  letter-spacing: -0.07em;
+  margin: 0.22em 0 0.4em;
+  transform: rotate(-6deg);
+  text-shadow:
+    0 5px #b51a36,
+    0 10px #74112a,
+    0 13px 15px #09132e;
+}
+em,
+b,
+small {
+  color: #ffdc91;
+}
+small {
+  display: block;
+  letter-spacing: 0.13em;
+  margin: 0.6em 0;
+  font-weight: 800;
+}
+h2 {
+  font-size: clamp(24px, 3vw, 54px);
+  line-height: 1.13;
+  margin: 0.55em 0;
+}
+h3,
+p {
+  margin: 0.65em 0;
+}
+#room,
+#login {
+  width: min(920px, 94vw);
+  padding: clamp(14px, 2.4vw, 36px);
+  background: #071735ed;
+  border: 1px solid #ffdc9188;
+  border-radius: 30px;
+  box-shadow: 0 24px 80px #0008;
+  backdrop-filter: blur(14px);
+}
+#login {
+  width: min(480px, 95vw);
+}
+button,
+input,
+select {
+  max-width: 100%;
+  margin: 5px 3px;
+  padding: 0.8em 1em;
+  font: 700 16px system-ui;
+  border: none;
+  border-radius: 14px;
+  vertical-align: middle;
+}
+button,
+summary,
+select {
+  cursor: pointer;
+}
+button {
+  color: #331712;
+  background: #ffde9a;
+  box-shadow: 0 4px #b8793e;
+  transition: transform 0.15s;
+}
+button:hover {
+  transform: translateY(-2px);
+}
+button:active {
+  transform: translateY(3px);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.red,
+button.selected {
+  background: #c71e37;
+  color: white;
+  box-shadow: 0 4px #801631;
+}
+nav button,
+#remote button,
+#avatars button,
+.sub {
+  background: #152a50;
+  color: white;
+  box-shadow: none;
+  border: 1px solid #ffffff3d;
+  font-size: 14px;
+}
+#avatars button {
+  font-size: 28px;
+  padding: 8px;
+}
+#avatars .selected {
+  background: #bb2944;
+  outline: 2px solid gold;
+}
+#home button,
+#login input {
+  display: block;
+  width: 100%;
+  margin: 14px auto;
+  font-size: 18px;
+}
+details {
+  margin: 16px auto;
+  padding: 10px;
+  border-top: 1px solid #ffffff26;
+  font-size: 16px;
+}
+summary {
+  color: #ffdc91;
+}
+label {
+  display: inline-block;
+}
+#builder label {
+  font-size: 15px;
+}
+#builder input {
+  width: 80px;
+}
+img,
+canvas,
+audio {
+  max-width: 100%;
+  border-radius: 16px;
+}
+#media img {
+  max-height: 34vh;
+}
+canvas {
+  width: 440px;
+  background: white;
+  touch-action: none;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 18px auto;
+}
+.grid button {
+  font-size: clamp(17px, 2vw, 30px);
+  margin: 0;
+  min-height: 86px;
+  background: #b92343;
+  color: white;
+  box-shadow: inset 0 -5px #0002;
+  opacity: 1;
+}
+.grid button:nth-child(4n + 2) {
+  background: #2059ba;
+}
+.grid button:nth-child(4n + 3) {
+  background: #995309;
+}
+.grid button:nth-child(4n + 4) {
+  background: #08715f;
+}
+.grid .picked {
+  outline: 4px solid white;
+}
+.grid .right {
+  outline: 5px solid #8af8a8;
+}
+.bar {
+  height: 9px;
+  border-radius: 10px;
+  background: #ffffff20;
+  overflow: hidden;
+}
+.bar div {
+  background: #ffc357;
+  height: 100%;
+  transform-origin: left;
+}
+.giant {
+  font-size: clamp(60px, 10vw, 130px);
+  color: #ffdc91;
+}
+.elf {
+  display: inline-block;
+  font-size: 48px;
+  animation: bob 1.4s ease-in-out infinite alternate;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #ffffff0b;
+  border-radius: 14px;
+  margin: 6px;
+  padding: 0.65em;
+}
+.row:first-child {
+  background: #ffdb821f;
+}
+.row b {
+  flex-shrink: 0;
+}
+i {
+  position: fixed;
+  top: -6%;
+  pointer-events: none;
+  animation: fall 10s linear infinite;
+  opacity: 0.72;
+  z-index: -1;
+}
+body.win i {
+  z-index: 5;
+  color: gold;
+}
+.enter {
+  animation: appear 0.38s ease-out;
+}
+@keyframes fall {
+  to {
+    transform: translate(1vw, 110vh) rotate(350deg);
+  }
+}
+@keyframes bob {
+  to {
+    transform: translateY(-9px) rotate(9deg);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (max-width: 600px) {
+  header strong {
+    font-size: 17px;
+  }
+  nav button {
+    font-size: 12px;
+    padding: 9px;
+  }
+  main {
+    padding: 6px;
+  }
+  .grid button {
+    padding: 10px;
+    overflow-wrap: anywhere;
+  }
+  #home {
+    padding: 0;
+  }
+  #room {
+    border-radius: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+  i {
+    display: none;
+  }
+}

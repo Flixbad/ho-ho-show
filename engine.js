@@ -1,0 +1,518 @@
+const bank = require('./questions')
+const { randomInt } = require('crypto')
+const games = [
+  'Quiz',
+  'Vote',
+  'Cadeaux',
+  'Dessin',
+  'Blind test',
+  'Photo',
+  'Buzzer',
+  'Mime',
+  'Imposteur',
+  'Défi',
+  'Bombe',
+  'Bluff',
+  'Finale',
+]
+const plans = {
+  Express: 'Quiz:6,Vote:3,Finale:3',
+  'Grande soirée': 'Quiz:10,Blind test:5,Vote:5,Cadeaux:3,Dessin:0,Finale:5',
+  Réveillon:
+    'Quiz:10,Vote:5,Cadeaux:3,Dessin:0,Blind test:5,Photo:4,Buzzer:3,Mime:0,Imposteur:2,Défi:3,Bombe:3,Bluff:0,Finale:5',
+}
+function mix(a) {
+  a = [...a]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+const words = [
+  'Un renne enrhumé',
+  'Une luge',
+  'Une cheminée',
+  'Une boule de neige',
+  'Un sapin qui danse',
+  'Une dinde',
+  'Un bonhomme de neige',
+  'Un cadeau',
+  'Une guirlande',
+  'Un patin à glace',
+]
+const prompts = {
+  Vote: [
+    'Qui finirait les chocolats en cachette ?',
+    'Qui oublierait son cadeau ?',
+    'Qui survivrait au pôle Nord ?',
+    'Qui ferait le meilleur lutin ?',
+    'Qui chanterait jusqu’au matin ?',
+  ],
+  Défi: [
+    'Chante un refrain en miaulant',
+    'Imite le Père Noël',
+    'Vends une boule de neige en 20 secondes',
+  ],
+  Buzzer: [
+    'Cite trois fruits rouges',
+    'Donne cinq prénoms en M',
+    'Cite quatre pays d’Europe',
+  ],
+  Bluff: ['Deux vérités et un mensonge. Qui saura le démasquer ?'],
+  Bombe: ['Cite un plat de fête', 'Nomme un animal', 'Cite une ville'],
+  Imposteur: ['Un indice chacun, puis votez pour le suspect'],
+  Photo: ['Qui reconnaît cette photo ?'],
+  'Blind test': ['Quel est ce morceau ?'],
+  Cadeaux: ['Choisis ton paquet !'],
+  Dessin: ['Fais deviner ton dessin'],
+  Mime: ['Mime le mot secret'],
+}
+const missions = [
+  'Fais applaudir la table',
+  'Fais dire « raclette » à quelqu’un',
+  'Fais chanter un refrain',
+  'Place « ornithorynque » deux fois',
+  'Obtiens trois tope-là',
+]
+const quiz = (m) => ['Quiz', 'Finale'].includes(m)
+function plan(cfg, players) {
+  const list = plans[cfg.mode] || cfg.list
+  if (typeof list !== 'string' || list.length > 400)
+    throw Error('Choisis tes jeux.')
+  const rounds = []
+  for (const [block, item] of list.split(',').entries()) {
+    const [mode, v] = item.split(':'),
+      count = v === '0' ? players.length : Number(v)
+    if (
+      !games.includes(mode) ||
+      !Number.isInteger(count) ||
+      count < 1 ||
+      count > 50 ||
+      rounds.length + count > 250
+    )
+      throw Error('Prévois 1 à 50 tours par jeu et 250 au total.')
+    for (let i = 0; i < count; i++) rounds.push({ mode, block, i, count })
+  }
+  const pool = bank.filter(
+    (q) =>
+      (!cfg.category || cfg.category === q.category) &&
+      (!cfg.level || Number(cfg.level) === q.level),
+  )
+  const seen = new Set(),
+    later = [],
+    deck = []
+  for (const q of mix(pool)) {
+    const key = bank.indexOf(q),
+      id = Math.floor(key / 10) * 5 + (key % 5)
+    if (seen.has(id)) later.push(q)
+    else deck.push(q)
+    seen.add(id)
+  }
+  deck.push(...later)
+  if (cfg.custom) {
+    const [text, correct, ...wrong] = String(cfg.custom)
+      .slice(0, 350)
+      .split('|')
+      .map((v) => v.trim())
+    if (
+      !text ||
+      wrong.length !== 3 ||
+      !correct ||
+      wrong.includes('') ||
+      new Set([correct, ...wrong]).size !== 4
+    )
+      throw Error(
+        'Question personnalisée attendue avec quatre choix différents.',
+      )
+    deck.unshift({
+      text,
+      correct,
+      pool: [correct, ...wrong],
+      category: 'Maison',
+      level: 1,
+    })
+  }
+  for (const r of rounds)
+    if (quiz(r.mode)) {
+      const q = deck.shift()
+      if (!q)
+        throw Error(
+          'Seulement ' +
+            (pool.length + (cfg.custom ? 1 : 0)) +
+            ' questions disponibles. Élargis les filtres.',
+        )
+      r.q = q
+    }
+  return rounds
+}
+module.exports = function attach(io, rooms, scale = 1) {
+  io.on('connection', (s) => {
+    let r, p
+    const tv = () => r?.host === s.id,
+      admin = () => tv() || (!!p && r.remote === p.id)
+    const emit = (msg) => s.emit('notice', msg)
+    const alive = () => r && rooms.get(r.code) === r
+    function send() {
+      for (const me of [null, ...r.players]) {
+        const control = !me || me.id === r.remote
+        const {
+          code,
+          phase,
+          players,
+          idx,
+          actor,
+          mode,
+          options,
+          title,
+          result,
+          paused,
+          volume,
+          ranking,
+          step,
+          media,
+          rounds,
+        } = r
+        const round = rounds[idx]
+        io.to(me?.id || r.host).emit('state', {
+          code,
+          phase,
+          idx,
+          actor,
+          mode,
+          options,
+          title,
+          result,
+          paused,
+          volume,
+          ranking,
+          step,
+          media,
+          total: rounds.length,
+          count: round?.count,
+          i: round?.i,
+          block: round?.block,
+          category: round?.q?.category,
+          level: round?.q?.level,
+          control,
+          pin: !me ? r.pin : undefined,
+          remote: r.remote,
+          mission: me?.mission,
+          left: paused ? r.remaining : Math.max(0, r.until - Date.now()),
+          duration: r.duration,
+          answer: r.answers.get(me?.id),
+          correct: phase === 'Résultats' ? r.correct : undefined,
+          secret:
+            phase !== 'Jeu' || !me
+              ? ''
+              : mode === 'Imposteur'
+                ? me.id === r.spy
+                  ? 'Tu es l’imposteur'
+                  : r.word
+                : me.id === actor && ['Dessin', 'Mime'].includes(mode)
+                  ? r.word
+                  : '',
+          players: players.map(({ id, name, score, gain }) => ({
+            id,
+            name,
+            score,
+            gain,
+            done: r.answers.has(id),
+          })),
+        })
+      }
+    }
+    function schedule(ms) {
+      clearTimeout(r.timer)
+      r.until = Date.now() + ms
+      r.remaining = ms
+      if (!r.paused && ms >= 0)
+        r.timer = setTimeout(() => {
+          if (alive()) advance()
+        }, ms)
+    }
+    function phase(name, seconds) {
+      r.phase = name
+      r.step++
+      r.duration = seconds * 1000 * scale
+      r.ranking = false
+      schedule(seconds ? r.duration : -1)
+      send()
+    }
+    function begin() {
+      const item = r.rounds[r.idx]
+      if (!item || !r.players.length) return finish()
+      const { mode, i, q } = item
+      r.mode = mode
+      r.answers.clear()
+      r.result = ''
+      r.correct = null
+      r.options = []
+      r.players.forEach((x) => (x.gain = 0))
+      r.actor = r.players[i % r.players.length].id
+      r.spy = mix(r.players)[0].id
+      r.word = words[(r.seed + r.idx) % words.length]
+      r.media = i
+      if (q) {
+        r.title = q.text
+        r.options = mix([
+          q.correct,
+          ...mix(q.pool.filter((x) => x !== q.correct)).slice(0, 3),
+        ])
+        r.correct = r.options.indexOf(q.correct)
+      } else {
+        const a = prompts[mode]
+        r.title = a[i % a.length]
+        if (['Vote', 'Imposteur', 'Bombe'].includes(mode))
+          r.options = r.players.map((x) => x.name)
+        if (mode === 'Cadeaux') {
+          r.options = ['🎁 Rouge', '🎁 Or', '🎁 Vert']
+          r.values = mix([0, 100, 300])
+        }
+      }
+      phase('Décompte', 3)
+    }
+    function reveal(winner, skip = false) {
+      const { mode, players, options, answers } = r
+      const tally = options.map(
+        (_, i) => [...answers.values()].filter((x) => x === i).length,
+      )
+      const name = (id) => players.find((x) => x.id === id)?.name || '—'
+      r.result = skip
+        ? 'Tour passé'
+        : quiz(mode)
+          ? options[r.correct]
+          : mode === 'Vote'
+            ? options.map((x, i) => x + ' × ' + tally[i]).join(' · ')
+            : mode === 'Imposteur'
+              ? 'Imposteur · ' + name(r.spy) + ' · ' + r.word
+              : mode === 'Bombe'
+                ? '💥 ' + name(r.actor)
+                : mode === 'Cadeaux'
+                  ? r.values.join(' / ') + ' pts'
+                  : ['Mime', 'Dessin'].includes(mode)
+                    ? r.word
+                    : winner
+                      ? name(winner)
+                      : 'Temps écoulé'
+      for (const x of players) {
+        const i = answers.get(x.id)
+        let pts = x.id === winner ? 100 : 0
+        if (quiz(mode)) pts = i === r.correct ? x.pending : 0
+        if (mode === 'Vote')
+          pts = tally[i] && tally[i] === Math.max(...tally) ? 100 : 0
+        if (mode === 'Cadeaux') pts = r.values[i] || 0
+        if (mode === 'Bombe') pts = x.id === r.actor ? 0 : 100
+        if (mode === 'Imposteur')
+          pts = options[i] === name(r.spy) && x.id !== r.spy ? 100 : 0
+        x.gain = skip ? 0 : pts * (mode === 'Finale' ? 2 : 1)
+        x.score += x.gain
+      }
+      phase('Résultats', 5)
+    }
+    function finish() {
+      r.paused = false
+      phase('Podium', 0)
+    }
+    function advance() {
+      if (!alive() || r.paused) return
+      switch (r.phase) {
+        case 'Introduction':
+        case 'Classement':
+          begin()
+          break
+        case 'Décompte':
+          phase(
+            'Jeu',
+            quiz(r.mode)
+              ? 20
+              : r.mode === 'Bombe'
+                ? randomInt(14, 31)
+                : r.options.length && r.mode !== 'Imposteur'
+                  ? 25
+                  : 60,
+          )
+          break
+        case 'Jeu':
+          reveal()
+          break
+        case 'Résultats':
+          if (++r.idx >= r.rounds.length) return finish()
+          if (r.rounds[r.idx].block !== r.rounds[r.idx - 1].block)
+            phase('Classement', 7)
+          else begin()
+      }
+    }
+    s.on('create', () => {
+      if (r || rooms.size >= 200) return emit('Salon indisponible')
+      let code
+      do code = String(randomInt(100000, 1000000))
+      while (rooms.has(code))
+      r = {
+        host: s.id,
+        code,
+        pin: String(randomInt(100000, 1000000)),
+        players: [],
+        phase: 'Salon',
+        answers: new Map(),
+        rounds: [],
+        idx: 0,
+        volume: 35,
+        step: 0,
+        until: 0,
+      }
+      rooms.set(code, r)
+      send()
+    })
+    s.on('join', (d) => {
+      const room = rooms.get(d?.code),
+        name = String(d?.name || '')
+          .trim()
+          .slice(0, 30)
+      if (
+        r ||
+        !room ||
+        !name ||
+        room.players.length >= 30 ||
+        room.phase !== 'Salon' ||
+        room.players.some((x) => x.name === name)
+      )
+        return emit(
+          'Vérifie le code, choisis un pseudo unique et rejoins avant le départ.',
+        )
+      r = room
+      p = { id: s.id, name, score: 0, mission: mix(missions)[0] }
+      r.players.push(p)
+      send()
+    })
+    let tries = 0
+    s.on('pair', (pin) => {
+      if (!p || !alive() || r.remote || ++tries > 5 || pin !== r.pin)
+        return emit('Code organisateur incorrect ou télécommande déjà prise.')
+      r.remote = p.id
+      send()
+    })
+    s.on('launch', () => {
+      if (alive() && p && admin() && r.phase === 'Salon')
+        io.to(r.host).emit('launch')
+    })
+    s.on('start', (cfg) => {
+      if (!alive() || !admin() || r.phase !== 'Salon' || !r.players.length)
+        return emit('Il faut au moins un joueur.')
+      try {
+        r.rounds = plan(cfg || {}, r.players)
+      } catch (e) {
+        return emit(e.message)
+      }
+      r.idx = 0
+      r.seed = randomInt(words.length)
+      r.players.forEach((x) => (x.score = 0))
+      phase('Introduction', 5)
+    })
+    s.on('answer', (d) => {
+      if (
+        !alive() ||
+        !p ||
+        r.paused ||
+        r.phase !== 'Jeu' ||
+        d?.step !== r.step ||
+        r.answers.has(p.id) ||
+        Date.now() >= r.until
+      )
+        return
+      const i = d.i
+      if (
+        !Number.isInteger(i) ||
+        (r.options.length ? !r.options[i] : r.answers.size || i !== 0)
+      )
+        return
+      if (r.mode === 'Bombe') {
+        const target = r.players.find((x) => x.name === r.options[i])
+        if (p.id !== r.actor || !target || target === p) return
+        r.actor = target.id
+      } else {
+        p.pending =
+          100 +
+          Math.round(100 * Math.min(1, (r.until - Date.now()) / r.duration))
+        r.answers.set(p.id, i)
+        if (quiz(r.mode) && r.answers.size === r.players.length)
+          schedule(Math.min(800 * scale, r.until - Date.now()))
+      }
+      send()
+    })
+    s.on('line', (a) => {
+      if (
+        alive() &&
+        !r.paused &&
+        r.phase === 'Jeu' &&
+        r.mode === 'Dessin' &&
+        s.id === r.actor &&
+        Array.isArray(a) &&
+        a.length === 4 &&
+        a.every((x) => Number.isFinite(x) && x >= 0 && x <= 1)
+      )
+        io.to(r.host).emit('line', a)
+    })
+    function remove(id) {
+      r.players = r.players.filter((x) => x.id !== id)
+      r.answers.delete(id)
+      if (id === r.remote) r.remote = null
+      if (!r.players.length && r.phase !== 'Salon') return finish()
+      if (r.actor === id) r.actor = r.players[0]?.id
+      if (r.spy === id && r.mode === 'Imposteur' && r.phase === 'Jeu')
+        return reveal(null, true)
+      send()
+    }
+    s.on('control', (d) => {
+      if (!alive() || !admin() || !d) return
+      const { cmd, value } = d
+      if (cmd === 'volume' && Number.isFinite(value))
+        r.volume = Math.max(0, Math.min(100, value))
+      else if (cmd === 'kick' && r.players.some((x) => x.id === value))
+        return io.sockets.sockets.get(value)?.disconnect(true)
+      else if (cmd === 'reset' && r.phase === 'Podium') {
+        r.rounds = []
+        r.answers.clear()
+        r.mode = ''
+        r.players.forEach((x) => (x.score = x.gain = 0))
+        return phase('Salon', 0)
+      } else if (cmd === 'unpair' && tv()) r.remote = null
+      else if (['Salon', 'Podium'].includes(r.phase)) return
+      else if (cmd === 'pause') {
+        if (r.paused) {
+          r.paused = false
+          schedule(r.remaining)
+        } else {
+          r.remaining = Math.max(0, r.until - Date.now())
+          r.paused = true
+          clearTimeout(r.timer)
+        }
+      } else if (cmd === 'rank') r.ranking = !r.ranking
+      else if (cmd === 'end') return finish()
+      else if (!r.paused) {
+        if (cmd === 'winner' && r.phase === 'Jeu' && !r.options.length)
+          return reveal(value)
+        if (cmd === 'next') return advance()
+        if (cmd === 'skip' && ['Jeu', 'Décompte'].includes(r.phase))
+          return reveal(null, true)
+        if (cmd === 'block') {
+          const b = r.rounds[r.idx].block
+          while (r.rounds[r.idx]?.block === b) r.idx++
+          return begin()
+        }
+      }
+      send()
+    })
+    s.on('disconnect', () => {
+      if (!alive()) return
+      if (tv()) {
+        clearTimeout(r.timer)
+        rooms.delete(r.code)
+        for (const x of r.players) io.to(x.id).emit('closed')
+      } else remove(s.id)
+    })
+  })
+}
+module.exports.plan = plan
+module.exports.games = games
+module.exports.bank = bank
