@@ -38,6 +38,7 @@
         <h3>Programme de la soirée</h3>
         <select id="mode" aria-label="Programme">
           <option>Quiz uniquement</option>
+          <option>Blind test</option>
           <option>Express</option>
           <option>Grande soirée</option>
           <option>Réveillon</option>
@@ -48,6 +49,11 @@
           <option value="20">20 questions</option>
           <option value="30">30 questions</option>
           <option value="50">50 questions</option>
+        </select>
+        <select id="songs" hidden aria-label="Nombre de morceaux">
+          <option value="5">5 morceaux</option>
+          <option value="10">10 morceaux</option>
+          <option value="15">15 morceaux</option>
         </select>
         <p id="summary"></p>
         <div id="builder" hidden></div>
@@ -66,8 +72,9 @@
         <details>
           <summary>Musiques et photos sur la TV</summary>
           <p>
-            Choisis les extraits et les photos avant de lancer la partie. Sans
-            fichier, fredonne un air ou montre une photo à la table.
+            Le blind test tire des chants de Noël en ligne. Pour les remplacer,
+            sélectionne tes propres extraits. Sans photo, montre une image à la
+            table.
           </p>
           <label
             >Blind test

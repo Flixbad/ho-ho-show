@@ -25,7 +25,7 @@ Le quiz accorde 20 secondes, puis 100 à 200 points par bonne réponse selon la 
 
 La télécommande donne accès à la pause, au volume, au classement, à l’exclusion, au passage d’un tour sans points et au changement de jeu. Avancer écourte la phase actuelle. Pour les réponses orales, attribuer les points avant la fin des 60 secondes. Sans validation, aucun point. Le premier buzz apparaît à l’écran. Le bluff se joue oralement avec deux vérités et un mensonge. Les missions sont libres et sans score automatique.
 
-Pour le blind test et les photos, sélectionner les fichiers sur la TV. Ils restent locaux. Activer le son sur la TV et utiliser les commandes audio si la lecture automatique est bloquée. Sans fichiers, fredonner un air ou montrer une photo.
+Le mode Blind test propose 5, 10 ou 15 extraits de Noël de 20 secondes en streaming depuis Wikimedia Commons. Le fichier music.json référence 18 enregistrements signalés dans le domaine public avec les pages sources. Les titres sont tirés sans remise avant renouvellement du catalogue. Quatre titres sont proposés et les points suivent le barème du quiz. Sélectionner des fichiers audio sur la TV remplace ce mode par le buzzer avec validation manuelle. Ils restent locaux. Activer le son sur la TV et utiliser les commandes audio si la lecture automatique est bloquée. 
 
 ## Serveur
 

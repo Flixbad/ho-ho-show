@@ -93,3 +93,14 @@ test(
     }
   },
 )
+
+test('Blind test en ligne sans doublons et fichiers locaux', () => {
+  const rounds = plan({ list: 'Blind test:15' }, [1])
+  assert.equal(new Set(rounds.map((x) => x.q.correct)).size, 15)
+  for (const x of rounds)
+    assert(x.q.track.url.startsWith('https://upload.wikimedia.org/'))
+  assert.equal(
+    plan({ list: 'Blind test:1', localMusic: true }, [1])[0].q,
+    undefined,
+  )
+})

@@ -142,10 +142,13 @@ fetch('/catalogue')
   })
 $('mode').onchange = () => {
   const m = $('mode').value
+  $('songs').hidden = m !== 'Blind test'
   $('count').hidden = m !== 'Quiz uniquement'
   $('builder').hidden = m !== 'Personnalisé'
   $('summary').textContent =
     {
+      'Blind test':
+        '🎧 Noël · Tirage aléatoire sur Wikimedia Commons · 20 s par morceau',
       Express: '6 questions · 3 votes · 3 questions finales',
       'Grande soirée': 'Quiz · Blind test · Vote · Cadeaux · Dessin · Finale',
       Réveillon: '12 jeux et une finale à points doublés',
@@ -166,8 +169,17 @@ $('settings').onsubmit = (e) => {
           .filter((x) => +x.value > 0)
           .map((x) => x.dataset.game + ':' + x.value)
           .join(',')
-      : 'Quiz:' + $('count').value
+      : mode === 'Blind test'
+        ? 'Blind test:' + $('songs').value
+        : 'Quiz:' + $('count').value
+  if (
+    !sound &&
+    /Blind test|Grande soirée|Réveillon/.test(mode + list) &&
+    navigator.userActivation?.isActive
+  )
+    toggle()
   s.emit('start', {
+    localMusic: !!$('music').files.length,
     mode,
     list,
     category: $('category').value,
@@ -179,11 +191,45 @@ function audio() {
   const a = $('media').querySelector('audio')
   if (!a) return
   a.volume = state.volume / 100
-  if (state.paused || !sound) a.pause()
+  if (state.phase !== 'Jeu' || state.paused || !sound) a.pause()
   else a.play().catch(() => {})
 }
 function media(r) {
-  $('media').replaceChildren()
+  const box = $('media')
+  const old = box.querySelector('audio')
+  if (tv && r.track && old?.src === r.track) {
+    old.hidden = r.phase !== 'Jeu'
+    return
+  }
+  if (old) {
+    old.pause()
+    old.removeAttribute('src')
+    old.load()
+  }
+  box.replaceChildren()
+  if (tv && r.track) {
+    const el = document.createElement('audio')
+    el.controls = true
+    el.preload = 'auto'
+    el.hidden = r.phase !== 'Jeu'
+    el.onerror = () => {
+      if (el.isConnected)
+        box.textContent =
+          'Extrait indisponible. Passe ce tour avec la télécommande.'
+    }
+    el.src = r.track
+    box.append(el)
+    return
+  }
+  if (tv && r.source) {
+    const link = document.createElement('a')
+    link.textContent = 'Enregistrement · Wikimedia Commons'
+    link.href = r.source
+    link.style.color = 'white'
+    link.target = '_blank'
+    link.rel = 'noopener'
+    box.append(link)
+  }
   if (localURL) URL.revokeObjectURL(localURL)
   if (!tv || r.phase !== 'Jeu' || !['Photo', 'Blind test'].includes(r.mode))
     return
@@ -384,6 +430,8 @@ s.on('state', (r) => {
       ' sur ' +
       r.total +
       '</small>'
+    if (tv && r.track && !sound)
+      h += '<p>Active le son en haut de l’écran pour écouter.</p>'
     if (r.category)
       h +=
         '<b>' +

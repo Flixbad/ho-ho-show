@@ -144,6 +144,25 @@ function plan(cfg, players) {
         )
       r.q = q
     }
+  if (!cfg.localMusic) {
+    const songs = require('./music.json')
+    let deck = mix(songs),
+      last
+    for (const round of rounds.filter((x) => x.mode === 'Blind test')) {
+      if (!deck.length) {
+        deck = mix(songs)
+        if (deck[0] === last) deck.push(deck.shift())
+      }
+      const track = deck.shift()
+      last = track
+      round.q = {
+        track,
+        text: 'Quel morceau entends-tu ?',
+        correct: track.title,
+        pool: songs.map((x) => x.title),
+      }
+    }
+  }
   return rounds
 }
 module.exports = function attach(io, rooms, scale = 1) {
@@ -189,6 +208,11 @@ module.exports = function attach(io, rooms, scale = 1) {
           step,
           media,
           total: rounds.length,
+          track:
+            !me && ['Décompte', 'Jeu'].includes(phase)
+              ? round?.q?.track?.url
+              : undefined,
+          source: phase === 'Résultats' ? round?.q?.track?.source : undefined,
           count: round?.count,
           i: round?.i,
           block: round?.block,
@@ -280,7 +304,7 @@ module.exports = function attach(io, rooms, scale = 1) {
       const name = (id) => players.find((x) => x.id === id)?.name || '—'
       r.result = skip
         ? 'Tour passé'
-        : quiz(mode)
+        : r.correct !== null
           ? options[r.correct]
           : mode === 'Vote'
             ? options.map((x, i) => x + ' × ' + tally[i]).join(' · ')
@@ -298,7 +322,7 @@ module.exports = function attach(io, rooms, scale = 1) {
       for (const x of players) {
         const i = answers.get(x.id)
         let pts = x.id === winner ? 100 : 0
-        if (quiz(mode)) pts = i === r.correct ? x.pending : 0
+        if (r.correct !== null) pts = i === r.correct ? x.pending : 0
         if (mode === 'Vote')
           pts = tally[i] && tally[i] === Math.max(...tally) ? 100 : 0
         if (mode === 'Cadeaux') pts = r.values[i] || 0
@@ -324,7 +348,7 @@ module.exports = function attach(io, rooms, scale = 1) {
         case 'Décompte':
           phase(
             'Jeu',
-            quiz(r.mode)
+            r.correct !== null
               ? 20
               : r.mode === 'Bombe'
                 ? randomInt(14, 31)
@@ -435,7 +459,7 @@ module.exports = function attach(io, rooms, scale = 1) {
           100 +
           Math.round(100 * Math.min(1, (r.until - Date.now()) / r.duration))
         r.answers.set(p.id, i)
-        if (quiz(r.mode) && r.answers.size === r.players.length)
+        if (r.correct !== null && r.answers.size === r.players.length)
           schedule(Math.min(800 * scale, r.until - Date.now()))
       }
       send()
