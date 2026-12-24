@@ -2,7 +2,7 @@
 <html lang="fr">
   <meta charset="utf-8" /><meta
     name="viewport"
-    content="width=device-width, initial-scale=1"
+    content="width=device-width, initial-scale=1,viewport-fit=cover"
   /><title>Ho Ho Show · Le réveillon</title>
   <link rel="icon" href="/fallback/00.webp" /><link
     rel="stylesheet"
@@ -15,12 +15,18 @@
       ><button id="full">⛶ Plein écran</button>
     </nav>
   </header>
+  <aside hidden id="midnight"></aside>
   <main>
     <section id="home">
       <small>✦ LE GRAND RÉVEILLON ✦</small>
       <h1>Ho Ho<br /><em>Show</em></h1>
       <button id="create" class="red">Créer une partie sur la TV</button
       ><button id="join">Rejoindre sur téléphone</button>
+      <div id="returnGame"></div>
+      <details id="history" hidden>
+        <summary>Mes soirées</summary>
+        <div id="archives"></div>
+      </details>
     </section>
     <form hidden id="login">
       <div class="toyhead">
@@ -249,6 +255,7 @@
       <details hidden id="remote">
         <summary>🎛 Télécommande</summary>
         <div id="buttons"></div>
+        <div id="desk"></div>
         <label>Volume TV <input id="volume" type="range" /></label>
         <div id="kick"></div>
       </details>

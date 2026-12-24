@@ -1,5 +1,27 @@
+const readLocal = (key, fallback = null) => {
+  try {
+    return JSON.parse(localStorage.getItem('hoho-' + key)) ?? fallback
+  } catch {
+    return fallback
+  }
+}
+function writeLocal(key, value) {
+  try {
+    localStorage.setItem('hoho-' + key, JSON.stringify(value))
+  } catch {}
+}
+const resumeKey = new URLSearchParams(location.search).get('code') || 'tv'
+const recentSession = readLocal('seat-' + resumeKey)
+const resume =
+  recentSession &&
+  Date.now() - recentSession.time < 7200000 &&
+  (resumeKey !== 'tv' ||
+    performance.getEntriesByType('navigation')[0]?.type === 'reload')
+    ? recentSession.token
+    : null
+let editing = false
 const $ = (id) => document.getElementById(id),
-  s = io({ reconnection: true, reconnectionDelayMax: 4000, auth: {} }),
+  s = io({ reconnection: true, reconnectionDelayMax: 4000, auth: { resume } }),
   view = $('view')
 const esc = (x) =>
   String(x ?? '')
@@ -73,7 +95,10 @@ click('full', async () => {
     if (document.fullscreenElement) await document.exitFullscreen()
     else await document.documentElement.requestFullscreen()
   } catch {
-    alert('Utilise le plein écran du navigateur.')
+    document.body.classList.toggle('immersive')
+    $('full').textContent = document.body.classList.contains('immersive')
+      ? 'Quitter'
+      : '⛶ Plein écran'
   }
 })
 click('create', () => {
@@ -268,8 +293,15 @@ if (code) {
   $('code').value = code
   join()
 }
+$('name').value = readLocal('nickname', '')
 $('login').onsubmit = (e) => {
   e.preventDefault()
+  if (editing) {
+    editing = false
+    s.emit('outfit', avatar)
+    return
+  }
+  writeLocal('nickname', $('name').value.trim())
   if ($('name').value.trim())
     s.emit('join', {
       code: $('code').value,
@@ -436,7 +468,7 @@ $('mode').onchange = () => {
       Réveillon: '12 jeux et une finale à points doublés',
       Personnalisé:
         'Indique le nombre de tours par jeu. Laisse 0 pour les ignorer.',
-    }[m] || '20 secondes par question · 100 à 200 points'
+    }[m] || (state?.seconds || 20) + ' secondes par question · 100 à 200 points'
 }
 $('mode').onchange()
 s.on('launch', () => {
@@ -568,6 +600,10 @@ function draw([x, y, a, b, ink = 0]) {
   c.stroke()
 }
 s.on('line', draw)
+s.on('repaint', (lines) => {
+  draw([])
+  lines.forEach(draw)
+})
 for (const event of ['contextmenu', 'selectstart', 'dragstart']) {
   view.addEventListener(event, (e) => {
     if (view.classList.contains('drawing')) e.preventDefault()
@@ -601,9 +637,12 @@ function canvas(old, mine) {
     s.emit('line', a)
     prev = next
   }
-  pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = (e) => {
-    if (e.pointerId === pointer) prev = pointer = null
-  }
+  pad.onpointerup =
+    pad.onpointercancel =
+    pad.onlostpointercapture =
+      (e) => {
+        if (e.pointerId === pointer) prev = pointer = null
+      }
 }
 function board(r) {
   return (
@@ -658,6 +697,7 @@ function controls(r) {
       ([cmd, label]) => '<button data-cmd="' + cmd + '">' + label + '</button>',
     )
     .join('')
+  desk(r)
   $('kick').innerHTML = r.players
     .map(
       (x, i) =>
@@ -690,7 +730,12 @@ function timer() {
     $('fill').style.transform = 'scaleX(' + ms / state.duration + ')'
 }
 setInterval(timer, 80)
+setInterval(countMidnight, 250)
 s.on('state', (r) => {
+  tv = r.host ?? tv
+  if (!tv && !location.search)
+    window.history.replaceState(null, '', '/?code=' + r.code)
+  const previous = state
   const changed = state?.step !== r.step,
     old = changed ? null : $('pad')
   if (tv && changed && r.playedClip) {
@@ -701,6 +746,9 @@ s.on('state', (r) => {
     } catch {}
   }
   state = r
+  if (s.auth.resume) rememberSeat()
+  if (editing && r.phase === 'Salon') return
+  editing = false
   syncYoutube(r)
   deadline = Date.now() + r.left
   $('home').hidden = $('login').hidden = true
@@ -735,6 +783,9 @@ s.on('state', (r) => {
     a = ''
   if (lobby) {
     if (tv) {
+      if ($('mode').value === 'Quiz uniquement')
+        $('summary').textContent =
+          (r.seconds || 20) + ' secondes par question · 100 à 200 points'
       const url = location.origin + '/?code=' + r.code
 
       $('pin').textContent = r.pin
@@ -990,9 +1041,11 @@ s.on('state', (r) => {
     changed &&
     !tv &&
     me &&
+    readLocal('reward') !== r.gameId &&
     me.score > 0 &&
     me.score === Math.max(...r.players.map((x) => x.score))
   ) {
+    writeLocal('reward', r.gameId)
     wins++
     try {
       localStorage.setItem('hoho-wins', String(wins))
@@ -1003,7 +1056,38 @@ s.on('state', (r) => {
         (wins === 1 ? 'Auréole dorée' : 'Diadème de glace') +
         ' débloqué dans les chapeaux pour ta prochaine connexion !</p>'
   }
+  if (lobby && tv && r.family) h = '<strong>' + esc(r.family) + '</strong>' + h
+  if (r.saveFailed && r.control) h += '<p>⚠ Sauvegarde indisponible</p>'
+  if (lobby && tv) {
+    h = h.replace('<div class="names">', scenery(r) + '<div class="names">')
+    if (r.locked) h = h.replace('REJOINDRE LE SALON', '🔒 SALON VERROUILLÉ')
+  }
+  if (lobby && !tv)
+    h = '<button id="editToy" class="quiet">Modifier mon avatar</button>' + h
+  if (r.phase === 'Introduction') h = introduction(r)
+  if (end) {
+    h += honours(r) + '<p><a style="color:#ffdc91" href="/">Mes soirées</a></p>'
+    saveNight(r)
+  }
   view.innerHTML = h
+  if (tv && lobby && previous?.phase === 'Salon')
+    for (const el of view.querySelectorAll('.guest')) {
+      if (!previous.players.some((x) => x.id === el.dataset.player))
+        el.classList.add('newGuest')
+    }
+  click('editToy', () => {
+    editing = true
+    avatar = me.avatar
+    $('room').hidden = true
+    $('code').value = r.code
+    $('name').value = me.name
+    $('login').querySelector('.credentials').hidden = true
+    $('ready').textContent = 'Valider ma tenue'
+    join()
+  })
+  click('souvenir', () => photo(r))
+  if (end && changed && !reduced())
+    view.querySelector('.winners')?.classList.add('reveal')
   view.dataset.phase = r.phase
   if (changed && end) celebrate()
   if ($('guess'))
@@ -1078,8 +1162,10 @@ view.onclick = (e) => {
     buttons.forEach((el) => (el.disabled = true))
     setTimeout(() => buttons.forEach((el) => (el.disabled = false)), 1000)
   }
-  if (e.target.dataset.i !== undefined)
+  if (e.target.dataset.i !== undefined) {
+    navigator.vibrate?.(35)
     s.emit('answer', { step: state.step, i: +e.target.dataset.i })
+  }
 }
 $('actions').onclick = (e) => {
   const i = e.target.dataset.win
@@ -1087,6 +1173,7 @@ $('actions').onclick = (e) => {
 }
 s.on('notice', (msg) => alert(msg))
 function closed() {
+  forgetSeat()
   view.classList.remove('drawing')
   document.querySelector('main').innerHTML =
     '<section id="room"><h2>Connexion terminée</h2><a href="/" style="color:white">Retour à l’accueil</a></section>'
@@ -1101,6 +1188,7 @@ document.body.append(banner)
 banner.hidden = true
 s.on('ticket', (token) => {
   s.auth = { resume: token }
+  if (state) rememberSeat()
   banner.hidden = true
 })
 s.on('connect', () => {
@@ -1108,9 +1196,8 @@ s.on('connect', () => {
 })
 s.on('expired', () => {
   banner.hidden = true
-  closed()
-  document.querySelector('main h2').textContent =
-    'Salon expiré ou serveur redémarré'
+  forgetSeat()
+  location.reload()
 })
 function retry() {
   banner.hidden = false
@@ -1302,11 +1389,11 @@ function burst(x, y, n) {
     )
   }
 }
-function celebrate() {
+function celebrate(force = false) {
   if (reduced()) return
   for (let i = 0; i < 8; i++)
     setTimeout(() => {
-      if (!document.body.classList.contains('win')) return
+      if (!force && !document.body.classList.contains('win')) return
       burst(
         innerWidth * (i % 2 ? 0.83 : 0.17),
         innerHeight * (0.14 + Math.random() * 0.42),
@@ -1390,3 +1477,305 @@ s.on('fun', ({ kind, from, target }) => {
     )
   }, 520)
 })
+
+setInterval(() => {
+  if (state && s.connected && s.auth.resume) rememberSeat()
+}, 60000)
+function rememberSeat() {
+  const seat = {
+    token: s.auth.resume,
+    time: Date.now(),
+    code: state.code,
+    host: tv,
+  }
+  writeLocal('seat-' + (tv ? 'tv' : state.code), seat)
+  writeLocal('last', seat)
+}
+function forgetSeat() {
+  const key = tv ? 'tv' : state?.code || resumeKey
+  if (readLocal('seat-' + key)?.token === s.auth.resume)
+    writeLocal('seat-' + key, null)
+  if (readLocal('last')?.token === s.auth.resume) writeLocal('last', null)
+  s.auth = {}
+}
+const lastSeat = readLocal('last')
+if (!resume && lastSeat && Date.now() - lastSeat.time < 7200000 && !code) {
+  $('returnGame').innerHTML =
+    '<button id="recover">Reprendre le salon ' +
+    esc(lastSeat.code) +
+    '</button>'
+  click('recover', () => {
+    if (!lastSeat.host)
+      location.assign('/?code=' + encodeURIComponent(lastSeat.code))
+    else location.reload()
+  })
+}
+function desk(r) {
+  const lobby = r.phase === 'Salon'
+  const running = !lobby && r.phase !== 'Podium'
+  const desk = $('desk')
+  if (
+    desk.contains(document.activeElement) &&
+    desk.dataset.phase === r.phase &&
+    document.activeElement.matches('select,input')
+  )
+    return
+  desk.dataset.phase = r.phase
+  desk.innerHTML =
+    (lobby
+      ? '<p><input id="family" placeholder="Nom de la famille" maxlength="40" value="' +
+        esc(r.family || '') +
+        '"><button id="setFamily">Valider</button><button id="lock">' +
+        (r.locked ? 'Déverrouiller' : 'Verrouiller') +
+        ' le salon</button></p>'
+      : '') +
+    (r.phase !== 'Podium'
+      ? '<p><label>Temps du quiz <select id="seconds">' +
+        [10, 15, 20, 30, 45, 60]
+          .map(
+            (n) =>
+              '<option ' +
+              ((r.seconds || 20) === n ? 'selected' : '') +
+              ' value="' +
+              n +
+              '">' +
+              n +
+              ' s</option>',
+          )
+          .join('') +
+        '</select></label></p>'
+      : '') +
+    (running
+      ? '<p><select aria-label="Joueur" id="who">' +
+        r.players
+          .map(
+            (x) =>
+              '<option value="' +
+              esc(x.id) +
+              '">' +
+              esc(x.name) +
+              ' · ' +
+              x.score +
+              '</option>',
+          )
+          .join('') +
+        '</select> <input aria-label="Points à ajouter ou retirer" id="delta" type="number" min="-10000" max="10000" value="50"><button id="points">Ajuster les points</button></p><p><label>Après ce tour <select id="extra">' +
+        [
+          'Quiz',
+          'Dessin',
+          'Vote',
+          'Cadeaux',
+          'Mime',
+          'Buzzer',
+          'Défi',
+          'Finale',
+        ]
+          .map((x) => '<option>' + x + '</option>')
+          .join('') +
+        '</select></label> <input id="many" type="number" min="1" max="10" value="1" aria-label="Nombre de tours"><button id="insert">Ajouter</button></p>'
+      : '') +
+    '<button id="fire">🎆 Feu d’artifice</button><button id="night">' +
+    (r.midnight ? 'Désactiver' : 'Activer') +
+    ' le décompte de minuit</button>'
+  click('lock', () => ctrl('lock'))
+  click('setFamily', () => ctrl('family', $('family').value))
+  click('fire', () => ctrl('fire'))
+  click('night', () => ctrl('midnight'))
+  if ($('seconds'))
+    $('seconds').onchange = () => ctrl('seconds', +$('seconds').value)
+  click('points', () => {
+    if ($('delta').reportValidity())
+      ctrl('points', { id: $('who').value, delta: +$('delta').value })
+  })
+  click('insert', () => {
+    if ($('many').value && $('many').reportValidity())
+      ctrl('program', $('extra').value + ':' + $('many').value)
+  })
+}
+s.on('fire', () => celebrate(true))
+let midnightDay = ''
+function countMidnight() {
+  const el = $('midnight'),
+    now = new Date(),
+    next = new Date(now)
+  next.setHours(24, 0, 0, 0)
+  const left = Math.ceil((next - now) / 1000)
+  const midnight =
+    now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() < 10
+  el.hidden = !state?.midnight || (!midnight && left > 60)
+  if (el.hidden) return
+  el.textContent = midnight
+    ? now.getMonth() === 0 && now.getDate() === 1
+      ? 'Bonne année !'
+      : 'Joyeux Noël !'
+    : 'Minuit dans ' + left + ' s'
+  if (midnight && midnightDay !== now.toDateString()) {
+    midnightDay = now.toDateString()
+    celebrate(true)
+  }
+}
+function scenery(r) {
+  return (
+    '<div class="village" aria-hidden="true"><div class="window">' +
+    Array.from(
+      { length: 18 },
+      (_, i) =>
+        '<span style="left:' +
+        ((i * 37) % 100) +
+        '%;animation-delay:-' +
+        i * 0.34 +
+        's">•</span>',
+    ).join('') +
+    '</div><div class="pine">🎄</div><div class="gifts">' +
+    '🎁'.repeat(Math.min(4, r.players.length)) +
+    '</div><div class="fireplace"><div>🔥</div></div></div>'
+  )
+}
+function introduction(r) {
+  return (
+    '<div class="opening"><small>✦ HO HO SHOW ✦</small><h2>' +
+    esc(r.family || 'Que la fête commence !') +
+    '</h2><div class="cast">' +
+    r.players
+      .map(
+        (x, i) =>
+          '<div style="animation-delay:' +
+          (2 + i * 1.35 - (r.duration - r.left) / 1000) +
+          's">' +
+          portrait(x, 'happy') +
+          '<h3>' +
+          esc(x.name) +
+          '</h3></div>',
+      )
+      .join('') +
+    '</div></div><small>SUITE DANS <span id="clock"></span> S</small>'
+  )
+}
+function honours(r) {
+  const awards = [
+    ['fast', '⚡ L’éclair'],
+    ['correct', '🧠 Le cerveau'],
+    ['gifts', '🍀 Le chanceux'],
+    ['cheers', '😂 Le clown'],
+    ['snow', '❄️ Le sniper'],
+    ['climb', '📈 La remontada'],
+  ]
+  let html = ''
+  for (const [key, label] of awards) {
+    const list = r.players
+      .filter((p) => p.stats?.[key] > 0)
+      .sort((a, b) => (a.stats[key] - b.stats[key]) * (key === 'fast' ? 1 : -1))
+    if (!list.length) continue
+    const n = list[0].stats[key]
+    html +=
+      '<div><small>' +
+      label +
+      '</small>' +
+      list
+        .filter((x) => x.stats[key] === n)
+        .map((x) => esc(x.name))
+        .join(' · ') +
+      '<br><b>' +
+      (key === 'fast' ? (n / 1000).toFixed(2) + ' s' : n) +
+      '</b></div>'
+  }
+  return (
+    '<button class="red" id="souvenir">Télécharger la photo souvenir</button><div class="awards">' +
+    html +
+    '</div>'
+  )
+}
+function saveNight(r) {
+  const nights = readLocal('history', []).filter((n) => n.gameId !== r.gameId)
+  nights.unshift({
+    gameId: r.gameId,
+    started: r.started,
+    family: r.family,
+    players: r.players.map(({ name, avatar, score }) => ({
+      name,
+      avatar,
+      score,
+    })),
+  })
+  writeLocal('history', nights.slice(0, 20))
+}
+const nights = readLocal('history', [])
+if (nights.length) {
+  $('history').hidden = false
+  $('archives').innerHTML = nights
+    .map(
+      (r, i) =>
+        '<details><summary>' +
+        esc(r.family || 'Ho Ho Show') +
+        ' · ' +
+        new Date(r.started).toLocaleString('fr-FR') +
+        '</summary>' +
+        board(r) +
+        '<button data-photo="' +
+        i +
+        '">Photo souvenir</button></details>',
+    )
+    .join('')
+  $('archives').onclick = (e) => {
+    if (e.target.dataset.photo !== undefined)
+      photo(nights[e.target.dataset.photo])
+  }
+}
+async function photo(r) {
+  const list = [...r.players].sort((a, b) => b.score - a.score)
+  const c = document.createElement('canvas'),
+    ctx = c.getContext('2d')
+  const cols = Math.min(5, Math.max(1, list.length)),
+    w = (c.width = 1600),
+    h = (c.height = 390 + Math.ceil(list.length / cols) * 416)
+  const sky = ctx.createLinearGradient(0, 0, 0, h)
+  sky.addColorStop(0, '#081530')
+  sky.addColorStop(1, '#14555b')
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, w, h)
+  ctx.strokeStyle = '#e3b675'
+  ctx.lineWidth = 4
+  ctx.strokeRect(26, 26, w - 52, h - 52)
+  for (let i = 0; i < 320; i++) {
+    ctx.fillStyle = '#fffcde66'
+    ctx.beginPath()
+    ctx.arc((i * 233) % w, (i * i * 127) % h, 1 + (i % 4), 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.textAlign = 'center'
+  function label(t, x, y, size, color = '#ffedbd', max = 1440) {
+    ctx.fillStyle = color
+    ctx.font = 'bold ' + size + 'px Georgia'
+    ctx.fillText(t, x, y, max)
+  }
+  label('✦  HO HO SHOW  ✦', 800, 105, 38)
+  label(r.family || 'Souvenir du réveillon', 800, 205, 83)
+  label(
+    new Date(r.started).toLocaleDateString('fr-FR', { dateStyle: 'long' }),
+    800,
+    269,
+    36,
+    '#ffffff',
+  )
+  await Promise.all(
+    list.map(async (x, i) => {
+      const img = new Image()
+      const tmp = document.createElement('div')
+      tmp.innerHTML = portrait(x, 'happy')
+      img.src = tmp.querySelector('img').src
+      await img.decode()
+      const row = Math.floor(i / cols),
+        count = Math.min(cols, list.length - row * cols)
+      const px = 800 + ((i % cols) - (count - 1) / 2) * 300,
+        py = 320 + row * 416
+      ctx.drawImage(img, px - 125, py, 250, 278)
+      label(i + 1 + ' · ' + x.name, px, py + 315, 32, '#fff', 288)
+      label(x.score + ' pts', px, py + 362, 34, '#ffd582')
+    }),
+  )
+  const link = document.createElement('a')
+  link.download =
+    'Ho-Ho-Show-' + new Date(r.started).toLocaleDateString('sv-SE') + '.png'
+  link.href = c.toDataURL('image/png')
+  link.click()
+}

@@ -75,6 +75,14 @@ test(
     a.emit('fun', { kind: 'snow', target: b.id })
     assert.deepEqual(await snow, { kind: 'snow', target: b.id, from: a.id })
     await act('pair', pin, a)
+    assert.equal((await act('control', { cmd: 'lock' }, a)).locked, true)
+    assert.equal((await act('control', { cmd: 'lock' }, a)).locked, false)
+    assert.equal(
+      (await act('control', { cmd: 'family', value: 'Famille Noël' }, a))
+        .family,
+      'Famille Noël',
+    )
+    assert.equal((await act('outfit', '207000', b)).players[1].avatar, '207000')
     await act('start', { mode: 'Dessin' })
     const [artist, viewer, screen] = await Promise.all(
       [a, b, tv].map((x) => next(x, (v) => v.phase === 'Jeu')),
@@ -91,7 +99,23 @@ test(
       drawing.players.map((x) => x.gain),
       [50, 100],
     )
-    await act('control', { cmd: 'end' })
+    assert.equal(
+      (
+        await act(
+          'control',
+          { cmd: 'points', value: { id: b.id, delta: -25 } },
+          a,
+        )
+      ).players[1].score,
+      75,
+    )
+    assert.equal(
+      (await act('control', { cmd: 'program', value: 'Vote:2' }, a)).total,
+      4,
+    )
+    const awards = await act('control', { cmd: 'end' })
+    assert.equal(awards.players[0].stats.snow, 1)
+    assert.equal(awards.players[0].token, undefined)
     await act('control', { cmd: 'reset' })
     await act('start', { list: 'Quiz:2,Finale:1' })
     await act('control', { cmd: 'pause' }, a)

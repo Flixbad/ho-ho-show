@@ -199,9 +199,48 @@ function plan(cfg, players) {
 }
 module.exports = function attach(io, rooms, scale = 1) {
   const pending = new Map()
+  const saves = require('./saves')
+  if (process.env.NODE_ENV !== 'test') {
+    const heartbeat = setInterval(() => {
+      for (const r of rooms.values())
+        if (io.sockets.sockets.has(r.host)) saves.save(r)
+    }, 300000)
+    heartbeat.unref()
+    io.httpServer.once('close', () => clearInterval(heartbeat))
+  }
+  const ready = saves
+    .load()
+    .then((saved) => {
+      for (const room of saved) {
+        if (!room.hostToken || !/^\d{6}$/.test(room.code)) continue
+        room.answers = new Map(room.answers)
+        if (room.duration && !room.paused) {
+          room.waitingTV = true
+          room.paused = true
+        }
+        rooms.set(room.code, room)
+        const timeout = setTimeout(() => {
+          if (!pending.has(room.hostToken) || rooms.get(room.code) !== room)
+            return
+          rooms.delete(room.code)
+          saves.save(room, true)
+          for (const x of room.players) io.to(x.id).emit('closed')
+          for (const [key, entry] of pending)
+            if (entry.room === room) pending.delete(key)
+        }, saves.ttl)
+        timeout.unref()
+        pending.set(room.hostToken, { room, id: room.host, timeout })
+        for (const player of room.players)
+          pending.set(player.token, { room, player, id: player.id })
+      }
+    })
+    .catch((e) => console.error('Reprise', e.code))
+  io.use((socket, next) => ready.then(() => next()))
   io.on('connection', (s) => {
     const token = require('node:crypto').randomUUID()
     function ticket() {
+      if (p) p.token = token
+      else r.hostToken = token
       s.emit('ticket', token)
     }
     let r, p
@@ -210,6 +249,7 @@ module.exports = function attach(io, rooms, scale = 1) {
     const emit = (msg) => s.emit('notice', msg)
     const alive = () => r && rooms.get(r.code) === r
     function send() {
+      saves.save(r)
       for (const me of [null, ...r.players]) {
         const control = !me || me.id === r.remote
         const {
@@ -231,6 +271,14 @@ module.exports = function attach(io, rooms, scale = 1) {
         } = r
         const round = rounds[idx]
         io.to(me?.id || r.host).emit('state', {
+          host: !me,
+          locked: !!r.locked,
+          family: r.family,
+          gameId: r.gameId,
+          started: r.started,
+          saveFailed: r.saveFailed,
+          seconds: r.seconds,
+          midnight: r.midnight,
           code,
           phase,
           idx,
@@ -281,6 +329,10 @@ module.exports = function attach(io, rooms, scale = 1) {
                   : '',
           players: players.map(({ id, name, score, gain, avatar }) => ({
             avatar,
+            stats:
+              phase === 'Podium'
+                ? players.find((x) => x.id === id).stats
+                : undefined,
             id,
             name,
             score,
@@ -311,6 +363,7 @@ module.exports = function attach(io, rooms, scale = 1) {
       const item = r.rounds[r.idx]
       if (!item || !r.players.length) return finish()
       const { mode, i, q } = item
+      r.lines = []
       r.mode = mode
       r.answers.clear()
       r.result = ''
@@ -394,6 +447,17 @@ module.exports = function attach(io, rooms, scale = 1) {
           pts = options[i] === name(r.spy) && x.id !== r.spy ? 100 : 0
         x.gain = skip ? 0 : pts * (mode === 'Finale' ? 2 : 1)
         x.score += x.gain
+        if (x.gain && r.correct !== null) {
+          x.stats.correct = (x.stats.correct || 0) + 1
+          x.stats.fast = Math.min(x.stats.fast || Infinity, x.speed)
+        }
+        if (x.gain && mode === 'Cadeaux')
+          x.stats.gifts = (x.stats.gifts || 0) + 1
+      }
+      for (const x of players) {
+        const rank = 1 + players.filter((y) => y.score > x.score).length
+        x.stats.worst = Math.max(rank, x.stats.worst || 1)
+        x.stats.climb = Math.max(x.stats.climb || 0, x.stats.worst - rank)
       }
       phase('Résultats', 5)
     }
@@ -413,7 +477,9 @@ module.exports = function attach(io, rooms, scale = 1) {
           phase(
             'Jeu',
             r.correct !== null
-              ? r.rounds[r.idx].q?.seconds || 20
+              ? (quiz(r.mode) ? r.seconds : 0) ||
+                  r.rounds[r.idx].q?.seconds ||
+                  20
               : r.mode === 'Bombe'
                 ? randomInt(14, 31)
                 : r.options.length && r.mode !== 'Imposteur'
@@ -458,6 +524,8 @@ module.exports = function attach(io, rooms, scale = 1) {
       send()
     })
     s.on('join', (d) => {
+      if (rooms.get(d?.code)?.locked)
+        return emit('Le salon est verrouillé par l’organisateur.')
       const room = rooms.get(d?.code),
         name = String(d?.name || '')
           .trim()
@@ -466,6 +534,7 @@ module.exports = function attach(io, rooms, scale = 1) {
         r ||
         !room ||
         !name ||
+        room.locked ||
         room.players.length >= 30 ||
         room.phase !== 'Salon' ||
         room.players.some((x) => x.name === name)
@@ -484,6 +553,7 @@ module.exports = function attach(io, rooms, scale = 1) {
             : '001000',
         score: 0,
         mission: mix(missions)[0],
+        stats: {},
       }
       r.players.push(p)
       ticket()
@@ -499,6 +569,18 @@ module.exports = function attach(io, rooms, scale = 1) {
     s.on('launch', () => {
       if (alive() && p && admin() && r.phase === 'Salon')
         io.to(r.host).emit('launch')
+    })
+    s.on('outfit', (avatar) => {
+      if (
+        !alive() ||
+        !p ||
+        r.phase !== 'Salon' ||
+        typeof avatar !== 'string' ||
+        !/^[0-5][0-5][0-7][0-4][0-3][0-4]$/.test(avatar)
+      )
+        return
+      p.avatar = avatar
+      send()
     })
     s.on('start', (cfg) => {
       if (!alive() || !admin() || r.phase !== 'Salon' || !r.players.length)
@@ -521,8 +603,13 @@ module.exports = function attach(io, rooms, scale = 1) {
       }
       r.idx = 0
       r.seed = randomInt(words.length)
-      r.players.forEach((x) => (x.score = 0))
-      phase('Introduction', 5)
+      r.started = Date.now()
+      r.gameId = require('node:crypto').randomUUID()
+      r.players.forEach((x) => {
+        x.score = 0
+        x.gain = 0
+      })
+      phase('Introduction', Math.max(5, 2 + r.players.length * 1.35))
     })
     s.on('playing', (step) => {
       if (
@@ -558,6 +645,7 @@ module.exports = function attach(io, rooms, scale = 1) {
         if (p.id !== r.actor || !target || target === p) return
         r.actor = target.id
       } else {
+        p.speed = Math.max(1, Math.round(r.duration - (r.until - Date.now())))
         p.pending =
           100 +
           Math.round(100 * Math.min(1, (r.until - Date.now()) / r.duration))
@@ -588,6 +676,8 @@ module.exports = function attach(io, rooms, scale = 1) {
       )
         return
       lastFun = Date.now()
+      const key = kind === 'snow' ? 'snow' : 'cheers'
+      p.stats[key] = (p.stats[key] || 0) + 1
       for (const id of [r.host, ...r.players.map((x) => x.id)])
         io.to(id).emit('fun', {
           from: p.id,
@@ -636,8 +726,12 @@ module.exports = function attach(io, rooms, scale = 1) {
             a[4] >= 0 &&
             a[4] <= 5 &&
             a.slice(0, 4).every((x) => Number.isFinite(x) && x >= 0 && x <= 1)))
-      )
+      ) {
+        if (!a.length) r.lines = []
+        else if (r.lines.length < 5000) r.lines.push(a)
         io.to(r.host).emit('line', a)
+        if (!a.length || r.lines.length % 80 === 0) saves.save(r)
+      }
     })
     function remove(id) {
       r.players = r.players.filter((x) => x.id !== id)
@@ -655,12 +749,67 @@ module.exports = function attach(io, rooms, scale = 1) {
     s.on('control', (d) => {
       if (!alive() || !admin() || !d || r.waitingTV) return
       const { cmd, value } = d
-      if (cmd === 'volume' && Number.isFinite(value))
+      if (cmd === 'lock' && r.phase === 'Salon') r.locked = !r.locked
+      else if (
+        cmd === 'family' &&
+        r.phase === 'Salon' &&
+        typeof value === 'string'
+      )
+        r.family = value.trim().slice(0, 40)
+      else if (cmd === 'midnight') r.midnight = !r.midnight
+      else if (cmd === 'fire') {
+        for (const x of [r.host, ...r.players.map((p) => p.id)])
+          io.to(x).emit('fire')
+        return
+      } else if (
+        cmd === 'points' &&
+        r.phase !== 'Podium' &&
+        Number.isInteger(value?.delta) &&
+        Math.abs(value.delta) <= 10000
+      ) {
+        const player = r.players.find((x) => x.id === value.id)
+        if (player) player.score = Math.max(0, player.score + value.delta)
+      } else if (
+        cmd === 'seconds' &&
+        [10, 15, 20, 30, 45, 60].includes(value)
+      ) {
+        r.seconds = value
+        if (r.phase === 'Jeu' && quiz(r.mode) && r.correct !== null) {
+          const elapsed =
+            r.duration - (r.paused ? r.remaining : r.until - Date.now())
+          r.duration = value * 1000 * scale
+          schedule(Math.max(1000 * scale, r.duration - elapsed))
+        }
+      } else if (
+        cmd === 'program' &&
+        !['Salon', 'Podium'].includes(r.phase) &&
+        typeof value === 'string' &&
+        /^(Quiz|Vote|Cadeaux|Dessin|Buzzer|Mime|Défi|Finale):([1-9]|10)$/.test(
+          value,
+        )
+      ) {
+        try {
+          const extra = plan({ list: value }, r.players)
+          const block = r.rounds[r.idx].block + 1
+          if (r.idx + 1 + extra.length > 250)
+            return emit('Limite de 250 tours.')
+          r.rounds.splice(r.idx + 1, 0, ...extra.map((x) => ({ ...x, block })))
+          for (const x of r.rounds.slice(r.idx + 1 + extra.length)) x.block += 2
+        } catch (e) {
+          return emit(e.message)
+        }
+      } else if (cmd === 'volume' && Number.isFinite(value))
         r.volume = Math.max(0, Math.min(100, value))
-      else if (cmd === 'kick' && r.players.some((x) => x.id === value))
-        return io.sockets.sockets.get(value)?.disconnect(true)
-      else if (cmd === 'reset' && r.phase === 'Podium') {
+      else if (cmd === 'kick' && r.players.some((x) => x.id === value)) {
+        const live = io.sockets.sockets.get(value)
+        if (live) return live.disconnect(true)
+        const key = r.players.find((x) => x.id === value).token
+        clearTimeout(pending.get(key)?.timeout)
+        pending.delete(key)
+        return remove(value)
+      } else if (cmd === 'reset' && r.phase === 'Podium') {
         r.rounds = []
+        r.players.forEach((x) => (x.stats = {}))
         r.answers.clear()
         r.mode = ''
         r.players.forEach((x) => (x.score = x.gain = 0))
@@ -731,6 +880,12 @@ module.exports = function attach(io, rooms, scale = 1) {
         schedule(r.remaining)
       }
       send()
+      if (
+        r.phase === 'Jeu' &&
+        r.mode === 'Dessin' &&
+        (tv() || r.actor === s.id)
+      )
+        s.emit('repaint', r.lines || [])
     }
     s.on('disconnect', (reason) => {
       if (!alive()) return
@@ -739,6 +894,7 @@ module.exports = function attach(io, rooms, scale = 1) {
         reason === 'client namespace disconnect'
       )
         return expire()
+      if (p) saves.save(r)
       if (tv() && !r.paused && r.duration > 0) {
         r.remaining = Math.max(0, r.until - Date.now())
         r.waitingTV = true
@@ -749,7 +905,7 @@ module.exports = function attach(io, rooms, scale = 1) {
       const timeout = setTimeout(() => {
         pending.delete(token)
         expire()
-      }, 120000)
+      }, saves.ttl)
       timeout.unref()
       pending.set(token, { room: r, player: p, id: s.id, timeout })
     })
@@ -758,6 +914,9 @@ module.exports = function attach(io, rooms, scale = 1) {
       if (tv()) {
         clearTimeout(r.timer)
         rooms.delete(r.code)
+        saves.save(r, true)
+        for (const [key, entry] of pending)
+          if (entry.room === r) pending.delete(key)
         for (const x of r.players) io.to(x.id).emit('closed')
       } else remove(s.id)
     }

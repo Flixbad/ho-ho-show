@@ -1169,3 +1169,332 @@ dialog input::file-selector-button {
     transform: none;
   }
 }
+
+#history {
+  max-width: 680px;
+  background: #0b1c39ee;
+  padding: 16px;
+  border-radius: 20px;
+  margin: 18px auto;
+}
+#archives details {
+  margin-top: 12px;
+}
+#desk input,
+#desk select {
+  max-width: 100%;
+  margin: 4px;
+  padding: 12px;
+  border-radius: 14px;
+}
+#desk #delta,
+#desk #many {
+  width: 100px;
+}
+.lobby #remote:not([open]) {
+  display: block;
+}
+#desk button {
+  margin: 4px;
+}
+#desk p {
+  border-top: 1px solid #ffffff25;
+  padding-top: 10px;
+}
+#midnight {
+  position: fixed;
+  top: 8%;
+  z-index: 90;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #9e1735;
+  color: white;
+  font-size: clamp(20px, 4vw, 70px);
+  border: 2px solid #ffdc91;
+  padding: 0.35em 1em;
+  border-radius: 50px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.immersive header {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 40;
+}
+.immersive header strong,
+.immersive #sound {
+  display: none;
+}
+.immersive #full {
+  font-size: 12px;
+  padding: 7px;
+}
+.immersive main {
+  min-height: 100dvh;
+  padding-top: 44px;
+}
+.awards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 20px auto;
+}
+.awards > div {
+  border: 1px solid #e8c37955;
+  background: #203253;
+  border-radius: 16px;
+  padding: 12px;
+}
+.awards small {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+.village {
+  height: 92px;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(#60342e, #341e26);
+  border-radius: 16px 16px 0 0;
+  margin-top: 12px;
+  border-bottom: 5px solid #bb7443;
+}
+.window {
+  width: 46%;
+  height: 90%;
+  position: absolute;
+  left: 27%;
+  top: 5%;
+  background: linear-gradient(#13294b, #4786b6);
+  border: 5px solid #83482a;
+  box-shadow: 0 0 20px #ffc55c55;
+  overflow: hidden;
+}
+.window:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 48%, #603524 48% 52%, transparent 52%),
+    linear-gradient(transparent 46%, #603524 46% 52%, transparent 52%),
+    radial-gradient(ellipse at 70% 130%, #b1d5e7 40%, transparent 41%),
+    radial-gradient(ellipse at 0% 143%, white 48%, transparent 49%);
+}
+.window span {
+  position: absolute;
+  top: -18px;
+  animation: drift 3s linear infinite;
+}
+.pine,
+.gifts,
+.fireplace {
+  position: absolute;
+  bottom: 0;
+}
+.pine {
+  font-size: 59px;
+  left: 1%;
+}
+.gifts {
+  font-size: 17px;
+  left: 8%;
+  animation: arrive 0.65s ease;
+}
+.fireplace {
+  right: 4%;
+  width: 19%;
+  height: 51px;
+  background: #28171e;
+  border: 9px solid #a55038;
+  border-bottom: none;
+  box-shadow: 0 -6px #edbd89;
+}
+.fireplace div {
+  font-size: 30px;
+  animation: flame 0.64s ease infinite alternate;
+  filter: drop-shadow(0 0 10px orange);
+}
+.crew .names {
+  background: linear-gradient(#815243, #492d30) !important;
+  padding: 13px 10px !important;
+  border-radius: 0 0 16px 16px !important;
+}
+.guest.newGuest {
+  animation:
+    arrival 0.8s both,
+    walk 6s 0.8s infinite;
+}
+@media (min-width: 851px) and (max-height: 850px) {
+  #room.lobby {
+    --pad: 14px;
+    gap: 10px;
+  }
+  .lobby #view,
+  .lobby #settings {
+    gap: 9px;
+  }
+  .lobby .invite img {
+    width: 148px;
+    margin-bottom: 0;
+  }
+  .lobby .invite small {
+    margin-bottom: 8px;
+  }
+  .lobby .village {
+    height: 69px;
+    margin-top: 5px;
+  }
+  .lobby .crew {
+    padding-top: 6px;
+  }
+  .lobby .crew .names {
+    padding: 7px 8px !important;
+    margin-top: 0;
+  }
+  .lobby .guest .toy {
+    width: 68px;
+  }
+  .lobby .invite h2 {
+    margin-bottom: 0;
+  }
+}
+.guest:nth-child(even) {
+  animation-delay: -2.3s;
+}
+.opening {
+  background: radial-gradient(ellipse, #265687, transparent 72%);
+  padding: 16px 0;
+}
+.cast {
+  position: relative;
+  height: min(45vh, 350px);
+}
+.cast > div {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: spot 1.35s linear;
+}
+.cast .toy {
+  height: 74%;
+  width: auto;
+}
+.cast h3 {
+  margin: 0;
+  font-size: clamp(23px, 4vw, 52px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guest:not(.newGuest) {
+    animation-name: walk;
+    animation-duration: 6s;
+    animation-iteration-count: infinite;
+  }
+  .opening h2 {
+    animation: arrival 1.4s both;
+  }
+  .reveal > div {
+    animation: arrival 0.8s both;
+  }
+  .reveal > div:nth-child(2) {
+    animation-delay: 0.75s;
+  }
+  .reveal > div:first-child {
+    animation-delay: 1.75s;
+  }
+}
+@keyframes walk {
+  0%,
+  100% {
+    transform: translateX(-7%);
+  }
+  50% {
+    transform: translateX(7%);
+  }
+}
+@keyframes arrival {
+  from {
+    opacity: 0;
+    transform: translateY(-42px) scale(0.5);
+  }
+  70% {
+    transform: translateY(4px) scale(1.05);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes spot {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  17%,
+  84% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes drift {
+  to {
+    transform: translate(-12px, 106px);
+  }
+}
+@keyframes flame {
+  to {
+    transform: scaleY(0.75) rotate(7deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cast {
+    height: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .cast > div {
+    position: static;
+    opacity: 1;
+    width: 30%;
+    animation: none;
+  }
+  .cast .toy {
+    width: 65%;
+    height: auto;
+  }
+  .cast h3 {
+    font-size: 16px;
+  }
+  .window span,
+  .fireplace div,
+  .guest.newGuest,
+  .gifts {
+    animation: none;
+  }
+}
+@media (max-width: 700px) {
+  body {
+    padding: max(0px, env(safe-area-inset-top)) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  main {
+    padding: 10px;
+  }
+  #room .grid button {
+    min-height: clamp(96px, 15svh, 148px);
+    font-size: clamp(18px, 5vw, 24px);
+    padding: 12px 8px;
+    touch-action: manipulation;
+  }
+  #room .grid {
+    gap: 12px;
+  }
+  #room .grid:has(button:nth-child(7)) button {
+    min-height: 64px;
+  }
+  #room input,
+  #room select {
+    font-size: 16px;
+  }
+}
