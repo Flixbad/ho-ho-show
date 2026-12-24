@@ -60,15 +60,19 @@ async function request(path, data, type) {
   }
   return type === undefined && path.startsWith('audio/') ? r.blob() : r.json()
 }
-function render() {
+function filtered() {
   const term = normalize($('q').value)
-  const rows = tracks.filter(
+  return tracks.filter(
     (t) =>
       (!term ||
         normalize([t.title, t.artist, t.work].join(' ')).includes(term)) &&
       (!$('filter').value || $('filter').value === t.category) &&
+      (!$('ytFilter').value || $('ytFilter').value === linkState(t)) &&
       (!$('status').value || $('status').value === state(t)),
   )
+}
+function render() {
+  const rows = filtered()
   const pages = Math.max(1, Math.ceil(rows.length / 12))
   page = Math.max(0, Math.min(pages - 1, page))
   $('page').textContent = page + 1 + ' / ' + pages
@@ -86,7 +90,7 @@ function render() {
       .filter(Boolean)
       .join(' · ')
     label.append(detail)
-    tag.textContent = state(t)
+    tag.textContent = state(t) + (t.ytId ? ' · YT ' + linkState(t) : '')
     b.append(label, tag)
     if (selected?.id === t.id) b.className = 'active'
     b.onclick = () => openTrack(t, true)
@@ -123,6 +127,7 @@ function local(blob) {
 }
 async function openTrack(t, jump = false) {
   selected = t
+  showLink()
   render()
   $('heading').textContent = t.id ? 'Fiche du morceau' : 'Nouveau morceau'
   for (const k of fields) $(k).value = t[k] ?? (k === 'level' ? 1 : '')
@@ -181,7 +186,7 @@ $('next').onclick = () => {
   page++
   render()
 }
-for (const id of ['filter', 'status', 'q'])
+for (const id of ['filter', 'status', 'q', 'ytFilter'])
   $(id).oninput = () => {
     page = 0
     render()
@@ -308,20 +313,109 @@ action('upload', async () => {
   notice(count + ' extrait(s) ajouté(s) sur ' + files.length)
 })
 
+const linkState = (t) =>
+  !t.ytId ? 'Sans lien' : t.ytConfirmed ? 'Validé' : 'À valider'
+const queryFor = (t) =>
+  [t.artist, t.title].filter(Boolean).join(' ').slice(0, 120)
+function lookup(query) {
+  return request(
+    'youtube-search',
+    JSON.stringify({ query }),
+    'application/json',
+  )
+}
+function button(label, fn) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.textContent = label
+  b.onclick = async () => {
+    b.disabled = true
+    notice('')
+    try {
+      await fn()
+    } catch (e) {
+      notice(e.message)
+    } finally {
+      b.disabled = false
+    }
+  }
+  return b
+}
+function youtubePage(id) {
+  const a = document.createElement('a')
+  a.textContent = 'Voir sur YouTube ↗'
+  a.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id)
+  a.rel = 'noopener noreferrer'
+  a.target = '_blank'
+  return a
+}
+async function associate(t, id, operation) {
+  const data = await request(
+    'youtube-link',
+    JSON.stringify({ track: t.id, video: id, operation, previous: t.ytId }),
+    'application/json',
+  )
+  if (operation === 'verify') {
+    notice(data.channel + ' · ' + data.title)
+    return
+  }
+  const current = tracks.find((x) => x.id === t.id)
+  current.ytId = operation === 'remove' ? null : id
+  current.ytConfirmed = Number(operation === 'confirm')
+  render()
+  showLink()
+}
+function showLink() {
+  const t = selected,
+    box = $('ytLinked')
+  $('ytStats').textContent =
+    tracks.filter((x) => x.ytConfirmed).length +
+    ' liens validés · ' +
+    tracks.filter((x) => x.ytId && !x.ytConfirmed).length +
+    ' à valider · ' +
+    tracks.filter((x) => !x.ytId).length +
+    ' sans lien'
+  $('ytTarget').textContent = t.id
+    ? queryFor(t)
+    : 'Enregistre la fiche avant de chercher.'
+  $('ytQuery').value = queryFor(t)
+  $('ytResults').replaceChildren()
+  box.replaceChildren()
+  $('ytOpen').disabled = !t.id
+  if (!t.ytId) return
+  const id = t.ytId
+  box.append(
+    linkState(t) + ' · ',
+    youtubePage(id),
+    button('Vérifier la vidéo', () => associate(t, id, 'verify')),
+  )
+  if (!t.ytConfirmed)
+    box.append(button('Valider ce lien', () => associate(t, id, 'confirm')))
+  box.append(
+    button('Dissocier', async () => {
+      if (confirm('Retirer le lien YouTube de cette fiche ?'))
+        await associate(t, id, 'remove')
+    }),
+  )
+}
+$('ytOpen').onclick = () => {
+  $('ytPanel').open = true
+  $('ytPanel').scrollIntoView()
+  if (!selected.ytId) $('ytCurrent').click()
+}
 $('ytCurrent').onclick = () => {
-  $('ytQuery').value = [$('artist').value, $('title').value].join(' ').trim()
+  $('ytQuery').value = queryFor(selected)
+  $('ytLookup').click()
 }
 $('ytQuery').onkeydown = (e) => {
   if (e.key === 'Enter') $('ytLookup').click()
 }
 action('ytLookup', async () => {
-  const out = $('ytResults')
+  const out = $('ytResults'),
+    t = selected
   out.replaceChildren()
-  const rows = await request(
-    'youtube-search',
-    JSON.stringify({ query: $('ytQuery').value }),
-    'application/json',
-  )
+  const rows = await lookup($('ytQuery').value)
+  if (t !== selected) return
   if (!rows.length) out.textContent = 'Aucun résultat.'
   for (const x of rows) {
     const row = document.createElement('p'),
@@ -331,7 +425,77 @@ action('ytLookup', async () => {
       .replaceAll('&#39;', "'")
       .replaceAll('&quot;', '"')
     meta.textContent = x.channel + ' · ' + x.date
-    row.append(meta)
+    row.append(meta, youtubePage(x.id))
+    const other = tracks.find((y) => y.ytId === x.id)
+    if (other) row.append(' · Déjà lié à ' + queryFor(other))
+    else if (t.id)
+      row.append(
+        button('Associer', async () => {
+          if (selected !== t) return
+          if (
+            confirm(
+              'Associer cette vidéo à « ' +
+                queryFor(t) +
+                ' »' +
+                (t.ytId ? ' à la place du lien actuel' : '') +
+                ' ?',
+            )
+          )
+            await associate(t, x.id, 'confirm')
+        }),
+      )
     out.append(row)
+  }
+})
+let stop = false
+$('ytStop').onclick = () => {
+  stop = true
+}
+action('ytBatch', async () => {
+  const batch = filtered()
+    .filter((x) => x.enabled && !x.ytId)
+    .slice(0, 5)
+  stop = false
+  const log = $('ytProgress')
+  log.replaceChildren()
+  $('ytStop').hidden = false
+  let count = 0
+  try {
+    for (const t of batch) {
+      if (stop) break
+      const rows = await lookup(queryFor(t))
+      if (stop) break
+      const artist = normalize(t.artist.split(/ & | feat[. ]/i)[0]),
+        title = normalize(t.title.split(' (')[0])
+      const match = rows.find(
+        (x) =>
+          artist &&
+          title &&
+          normalize(x.title).includes(title) &&
+          normalize(x.channel + ' ' + x.title).includes(artist) &&
+          !tracks.some((y) => y.ytId === x.id) &&
+          !/(cover|karaok|remix|sped up|slowed|reaction|tribute)/i.test(
+            x.title,
+          ),
+      )
+      if (match && !t.ytId) {
+        await associate(t, match.id, 'suggest')
+        count++
+      }
+      log.append(
+        button(
+          (match ? 'À vérifier · ' : 'Sans correspondance · ') + queryFor(t),
+          () => openTrack(t),
+        ),
+      )
+      if (t !== batch.at(-1))
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+    }
+    notice(
+      count +
+        ' proposition(s) enregistrée(s). Consulte le filtre « À valider ».',
+    )
+  } finally {
+    $('ytStop').hidden = true
   }
 })

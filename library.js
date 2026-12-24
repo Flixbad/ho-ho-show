@@ -159,6 +159,11 @@ function attach(app) {
   enabled TINYINT DEFAULT 1,stream VARCHAR(1000),has_audio TINYINT DEFAULT 0,
   start_sec INT DEFAULT 0,seconds INT DEFAULT 20,clip MEDIUMBLOB
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+    await pool.query(`CREATE TABLE IF NOT EXISTS hhs_youtube_links (
+ track_id INT UNSIGNED PRIMARY KEY, video_id CHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+ confirmed TINYINT NOT NULL DEFAULT 0, checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY (track_id) REFERENCES hhs_tracks(id) ON DELETE CASCADE
+ ) ENGINE=InnoDB`)
     const [[{ n }]] = await pool.query('SELECT COUNT(*) n FROM hhs_tracks')
     if (!n) {
       const rows = originals.map((x) => [...clean(x), x.url])
@@ -244,7 +249,7 @@ function attach(app) {
         relevanceLanguage: 'fr',
         safeSearch: 'strict',
         maxResults: 6,
-        fields: 'items(snippet(title,channelTitle,publishedAt))',
+        fields: 'items(id(videoId),snippet(title,channelTitle,publishedAt))',
       })
       try {
         const response = await fetch(
@@ -258,18 +263,17 @@ function attach(app) {
         const data = await response.json()
         if (!response.ok) {
           const reason = data.error?.errors?.[0]?.reason
-          return res
-            .status(502)
-            .json({
-              error:
-                reason === 'quotaExceeded'
-                  ? 'Quota YouTube atteint.'
-                  : 'Google a refusé la recherche (' +
-                    response.status +
-                    '). Vérifie la clé et ses restrictions.',
-            })
+          return res.status(502).json({
+            error:
+              reason === 'quotaExceeded'
+                ? 'Quota YouTube atteint.'
+                : 'Google a refusé la recherche (' +
+                  response.status +
+                  '). Vérifie la clé et ses restrictions.',
+          })
         }
         const items = (data.items || []).map((x) => ({
+          id: x.id.videoId,
           title: x.snippet.title,
           channel: x.snippet.channelTitle,
           date: x.snippet.publishedAt.slice(0, 10),
@@ -283,9 +287,86 @@ function attach(app) {
       }
     },
   )
+  router.post(
+    '/youtube-link',
+    express.json({ limit: '2kb' }),
+    async (req, res) => {
+      const { track, video, operation, previous } = req.body || {}
+      if (
+        !Number.isSafeInteger(track) ||
+        !['suggest', 'confirm', 'remove', 'verify'].includes(operation) ||
+        !/^[a-zA-Z0-9_-]{11}$/.test(video) ||
+        typeof video !== 'string'
+      )
+        return res.status(400).json({ error: 'Référence invalide.' })
+      if (operation === 'remove') {
+        await pool.execute(
+          'DELETE FROM hhs_youtube_links WHERE track_id=? AND video_id=?',
+          [track, video],
+        )
+        return res.json({ ok: true })
+      }
+      if (operation !== 'suggest') {
+        const params = new URLSearchParams({
+          part: 'snippet,status',
+          id: video,
+          fields: 'items(id,snippet(title,channelTitle),status(privacyStatus))',
+        })
+        let data
+        try {
+          const response = await fetch(
+            'https://www.googleapis.com/youtube/v3/videos?' + params,
+            {
+              headers: { 'X-Goog-Api-Key': process.env.YOUTUBE_API_KEY },
+              signal: AbortSignal.timeout(9000),
+              redirect: 'error',
+            },
+          )
+          if (!response.ok) throw Error()
+          data = (await response.json()).items?.[0]
+        } catch {
+          return res
+            .status(502)
+            .json({ error: 'Vérification indisponible. Réessaie plus tard.' })
+        }
+        if (!data || data.status.privacyStatus !== 'public')
+          return res
+            .status(422)
+            .json({ error: 'Cette vidéo est privée ou indisponible.' })
+        if (operation === 'verify')
+          return res.json({
+            title: data.snippet.title,
+            channel: data.snippet.channelTitle,
+          })
+      } else if (
+        ![...memo.values()].some(
+          (entry) =>
+            entry.until > Date.now() && entry.items.some((x) => x.id === video),
+        )
+      )
+        return res.status(400).json({ error: 'Relance la recherche.' })
+      if (previous && operation === 'confirm') {
+        const [update] = await pool.execute(
+          'UPDATE hhs_youtube_links SET video_id=?, confirmed=1, checked_at=NOW() WHERE track_id=? AND video_id=?',
+          [video, track, previous],
+        )
+        if (!update.affectedRows)
+          return res
+            .status(400)
+            .json({ error: 'Fiche modifiée. Actualise le catalogue.' })
+      } else
+        await pool.execute(
+          'INSERT INTO hhs_youtube_links (track_id,video_id,confirmed) VALUES (?,?,?)',
+          [track, video, operation === 'confirm' ? 1 : 0],
+        )
+      res.json({ ok: true })
+    },
+  )
   router.get('/list', async (req, res) => {
     const [rows] = await pool.query(
-      'SELECT ' + fields + ' FROM hhs_tracks ORDER BY title',
+      'SELECT ' +
+        fields +
+        ',video_id AS ytId,confirmed AS ytConfirmed FROM hhs_tracks LEFT JOIN hhs_youtube_links ON track_id=id ORDER BY title',
     )
     res.json(rows)
   })
@@ -370,7 +451,7 @@ function attach(app) {
     res.status(400).json({
       error:
         err.code === 'ER_DUP_ENTRY'
-          ? 'Ce titre existe déjà.'
+          ? 'Ce titre ou cette référence YouTube existe déjà.'
           : 'Opération impossible. Vérifie le format et la connexion MySQL.',
     })
   })

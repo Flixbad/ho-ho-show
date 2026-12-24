@@ -227,8 +227,11 @@
         <div id="stats"></div>
         <button id="new">＋ Ajouter un titre</button>
       </div>
-      <details>
-        <summary>Rechercher sur YouTube</summary>
+      <details id="ytPanel">
+        <summary>Associations YouTube</summary>
+        <p id="ytStats"></p>
+        <strong id="ytTarget"></strong>
+        <div id="ytLinked"></div>
         <p>
           Consulte les titres, chaînes et dates de publication. Cette recherche
           ne modifie pas les morceaux jouables.
@@ -239,7 +242,17 @@
           type="search"
           placeholder="Artiste ou titre"
         /><button id="ytLookup">Rechercher</button
-        ><button id="ytCurrent">Utiliser la fiche sélectionnée</button>
+        ><button id="ytCurrent">Rechercher cette fiche</button>
+        <p>
+          <button id="ytBatch">Proposer 5 associations</button>
+          <button id="ytStop" hidden>Arrêter</button>
+        </p>
+        <span
+          >Traite les premières fiches sans lien selon les filtres du catalogue.
+          Jusqu’à 5 recherches Google par lot. Validation manuelle avant
+          confirmation.</span
+        >
+        <p id="ytProgress" role="status"></p>
         <div id="ytResults" role="status"></div>
       </details>
       <details>
@@ -278,6 +291,11 @@
               type="search"
               placeholder="Titre, artiste ou œuvre"
             /><select id="filter"></select
+            ><select id="ytFilter">
+              <option value="">Tous les liens YouTube</option>
+              <option>Sans lien</option>
+              <option>À valider</option>
+              <option>Validé</option></select
             ><select id="status">
               <option value="">Tous les états</option>
               <option>Jouable</option>
@@ -295,6 +313,7 @@
         <aside id="editor">
           <img hidden id="coverImg" alt="Pochette" />
           <h2 id="heading">Fiche du morceau</h2>
+          <button id="ytOpen">Associer une vidéo YouTube</button>
           <form id="edit">
             <label>Titre<input id="title" maxlength="190" required /></label
             ><label>Artiste<input id="artist" maxlength="190" /></label
