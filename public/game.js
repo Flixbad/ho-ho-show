@@ -311,7 +311,8 @@ $('login').onsubmit = (e) => {
 }
 fetch('/catalogue')
   .then((r) => r.json())
-  .then(({ games, categories }) => {
+  .then(({ games, categories, drawingCategories = [] }) => {
+    drawingCategories.forEach((c) => $('drawCategory').add(new Option(c, c)))
     categories.forEach((x) => $('category').add(new Option(x, x)))
     $('builder').innerHTML = games
       .map(
@@ -439,6 +440,12 @@ $('mode').onchange = () => {
   availability()
   const m = $('mode').value
   $('chosenTV').textContent = m === 'Quiz uniquement' ? 'Quiz' : m
+  $('drawFilters').hidden = ![
+    'Dessin',
+    'Personnalisé',
+    'Grande soirée',
+    'Réveillon',
+  ].includes(m)
   $('options').hidden = m === 'Dessin'
   $('ytSetup').hidden = m !== 'YouTube'
 
@@ -463,7 +470,7 @@ $('mode').onchange = () => {
       'Blind test': '🎧 Tirage aléatoire parmi les extraits jouables',
       YouTube: '15 secondes par clip · Lecture sur le téléphone organisateur',
       Dessin:
-        '60 s par dessin · 100 points pour le premier qui trouve, 50 pour le dessinateur',
+        '1 000 sujets · 3 choix au hasard · 60 s pour dessiner · 100 pts pour la réponse et 50 pour le dessin',
       Express: '6 questions · 3 votes · 3 questions finales',
       'Grande soirée': 'Quiz · Blind test · Vote · Cadeaux · Dessin · Finale',
       Réveillon: '12 jeux et une finale à points doublés',
@@ -513,6 +520,8 @@ $('settings').onsubmit = (e) => {
   )
     toggle()
   s.emit('start', {
+    drawCategory: $('drawCategory').value,
+    drawLevel: +$('drawLevel').value,
     genres: [...document.querySelectorAll('#genres input:checked')].map(
       (x) => x.value,
     ),
@@ -713,9 +722,25 @@ $('remote').onclick = (e) => {
   if (k !== undefined && confirm('Exclure cette personne ?'))
     ctrl('kick', state.players[k].id)
 }
+let requestedHint = ''
+s.on('drawingHint', ({ step, hint }) => {
+  if (step === state?.step && $('drawingHint')) {
+    state.hint = hint
+    $('drawingHint').textContent = hint
+  }
+})
 function timer() {
   if (!state) return
   const ms = state.paused ? state.left : Math.max(0, deadline - Date.now())
+  if ($('drawingHint') && !state.paused && ms > 0) {
+    const stage =
+      ms <= state.duration / 3 ? 2 : ms <= (state.duration * 2) / 3 ? 1 : 0
+    const key = state.step + '-' + stage
+    if (stage && requestedHint !== key) {
+      requestedHint = key
+      s.emit('drawingHint', state.step)
+    }
+  }
   if ($('clock') && $('clock').textContent !== String(Math.ceil(ms / 1000))) {
     $('clock').textContent = Math.ceil(ms / 1000)
     if ($('clock').classList.contains('giant') && !reduced())
@@ -892,6 +917,40 @@ s.on('state', (r) => {
       h += r.video
         ? '<p>Appuie sur ▶ dans le lecteur YouTube.</p>'
         : '<h2>Prépare tes oreilles…</h2>Le téléphone organisateur va lancer le clip.'
+    if (r.phase === 'Choix') {
+      h +=
+        dial(r) +
+        '<h2 class="prompt">' +
+        (mine
+          ? 'Choisis ton dessin'
+          : esc(actor?.name) + ' choisit son dessin…') +
+        '</h2>'
+      if (mine)
+        h +=
+          '<div class="drawingChoices">' +
+          r.choices
+            .map(
+              (x, i) =>
+                '<button data-choice="' +
+                i +
+                '" ' +
+                (r.paused ? 'disabled' : '') +
+                '><span>' +
+                esc(x.category) +
+                ' · ' +
+                ['', 'Facile', 'Intermédiaire', 'Difficile'][x.level] +
+                '</span>' +
+                esc(x.word) +
+                '</button>',
+            )
+            .join('') +
+          '</div><p>À la fin du chrono, le jeu choisit pour toi.</p>'
+      else
+        h +=
+          '<div class="myToy">' +
+          portrait(actor) +
+          '</div><p>Regarde la TV et réponds sur ton téléphone.</p>'
+    }
     if (r.phase === 'Décompte') h += '<div class="giant" id="clock"></div>'
     if (play || r.phase === 'Résultats') {
       if (play) h += dial(r)
@@ -901,6 +960,11 @@ s.on('state', (r) => {
         '</h2>'
       if (play && ['Mime', 'Dessin', 'Défi', 'Bombe', 'Bluff'].includes(r.mode))
         h += '<p>Au tour de ' + esc(actor?.name) + '</p>'
+      if (play && r.mode === 'Dessin' && !mine)
+        h +=
+          '<p id="drawingHint" aria-live="polite">' +
+          esc(r.hint || 'Premier indice après 20 secondes') +
+          '</p>'
       if (r.secret) h += '<p>🤫 ' + esc(r.secret) + '</p>'
       if (play && r.mode === 'Dessin' && (tv || mine))
         h += '<canvas id="pad" width="600" height="360"></canvas>'
@@ -1001,6 +1065,7 @@ s.on('state', (r) => {
     !lobby &&
     !end &&
     r.phase !== 'Lecteur' &&
+    r.phase !== 'Choix' &&
     r.phase !== 'Décompte' &&
     !play
   )
@@ -1053,7 +1118,7 @@ s.on('state', (r) => {
     saveNight(r)
   }
   const studio =
-    play || ['Résultats', 'Décompte', 'Classement'].includes(r.phase)
+    play || ['Choix', 'Résultats', 'Décompte', 'Classement'].includes(r.phase)
   document.body.classList.toggle('studio', studio)
   document.body.classList.toggle('broadcast', studio && tv)
   view.classList.toggle('revealAnswer', changed && r.phase === 'Résultats')
@@ -1135,6 +1200,12 @@ s.on('state', (r) => {
   rankMotion(r, changed)
 })
 view.onclick = (e) => {
+  const choice = e.target.closest('[data-choice]')
+  if (choice)
+    return s.emit('chooseDrawing', {
+      step: state.step,
+      index: +choice.dataset.choice,
+    })
   const b = e.target.closest('[data-fun]')
   if (b && !b.disabled) {
     s.emit('fun', { kind: b.dataset.fun, target: b.dataset.target })

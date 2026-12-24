@@ -84,10 +84,19 @@ test(
     )
     assert.equal((await act('outfit', '207000', b)).players[1].avatar, '207000')
     await act('start', { mode: 'Dessin' })
+    const [chooser, other, display] = await Promise.all(
+      [a, b, tv].map((x) => next(x, (v) => v.phase === 'Choix')),
+    )
+    assert.equal(chooser.choices.length, 3)
+    assert.equal(other.choices, undefined)
+    assert.equal(display.choices, undefined)
+    assert.equal(display.secret, '')
+    b.emit('chooseDrawing', { step: chooser.step, index: 0 })
+    await act('chooseDrawing', { step: chooser.step, index: 2 }, a)
     const [artist, viewer, screen] = await Promise.all(
       [a, b, tv].map((x) => next(x, (v) => v.phase === 'Jeu')),
     )
-    assert(artist.secret)
+    assert.equal(artist.secret, chooser.choices[2].word)
     assert.equal(viewer.secret, '')
     assert.equal(screen.secret, '')
     const drawing = await act(
@@ -215,4 +224,34 @@ test('YouTube : priorité aux clips inédits puis aux plus anciens', () => {
     second = get({ ...cfg, history: first })
   assert.equal(new Set([...first, ...second]).size, 6)
   assert.deepEqual(get({ ...cfg, history: [...first, ...second] }), first)
+})
+test('Dessins uniques, tirage et indices', () => {
+  const d = require('./dessins')
+  assert.equal(d.subjects.length, 1000)
+  assert.equal(new Set(d.subjects.map((x) => d.clean(x.word))).size, 1000)
+  for (const category of Object.keys(d.groups))
+    for (const level of [1, 2, 3]) {
+      const room = { drawCategory: category, drawLevel: level }
+      const offers = Array.from({ length: 5 }, () => d.draw(room)).flat()
+      assert(offers.every((x) => x.category === category && x.level === level))
+      assert.equal(new Set(offers.map((x) => x.word)).size, 15)
+    }
+  assert(d.matches('une cheminee', 'cheminée'))
+  assert(d.matches('girfae', 'girafe'))
+  assert(!d.matches('chat', 'rat'))
+  assert(!d.matches('poire', 'poireau'))
+  const room = {
+    phase: 'Jeu',
+    mode: 'Dessin',
+    duration: 60,
+    paused: true,
+    remaining: 50,
+    drawTopic: 'Animaux',
+    word: 'girafe',
+  }
+  assert.equal(d.hint(room), '')
+  room.remaining = 35
+  assert.equal(d.hint(room), 'Animaux')
+  room.remaining = 15
+  assert.equal(d.hint(room), 'Animaux · g•••••')
 })

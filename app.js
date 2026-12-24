@@ -42,6 +42,7 @@ engine(io, rooms, process.env.NODE_ENV === 'test' ? 0.04 : 1)
 app.get('/catalogue', (req, res) =>
   res.json({
     games: engine.games,
+    drawingCategories:Object.keys(require('./dessins').groups),
     categories: [...new Set(engine.bank.map((q) => q.category))],
   }),
 )

@@ -30,6 +30,7 @@ function mix(a) {
   }
   return a
 }
+const drawings = require('./dessins')
 const words = [
   'Un renne enrhumé',
   'Une luge',
@@ -317,6 +318,9 @@ module.exports = function attach(io, rooms, scale = 1) {
           duration: r.duration,
           answer: r.answers.get(me?.id),
           correct: phase === 'Résultats' ? r.correct : undefined,
+          choices:
+            phase === 'Choix' && me?.id === actor ? r.drawChoices : undefined,
+          hint: drawings.hint(r),
           secret:
             phase !== 'Jeu' || !me
               ? ''
@@ -392,6 +396,12 @@ module.exports = function attach(io, rooms, scale = 1) {
           r.values = mix([0, 100, 300])
         }
       }
+      if (mode === 'Dessin') {
+        r.word = ''
+        r.drawTopic = ''
+        r.drawChoices = drawings.draw(r)
+        return phase('Choix', 12)
+      }
       if (q?.video) return phase('Lecteur', 0)
       phase('Décompte', 3)
     }
@@ -465,9 +475,39 @@ module.exports = function attach(io, rooms, scale = 1) {
       r.paused = false
       phase('Podium', 0)
     }
+    function selectDrawing(index) {
+      const choice = r.drawChoices[index]
+      r.word = choice.word
+      r.drawTopic = choice.category
+      r.drawPlayed.push(r.word)
+      r.drawChoices = []
+      phase('Décompte', 3)
+    }
+    s.on('chooseDrawing', (d) => {
+      if (
+        !alive() ||
+        !p ||
+        r.actor !== p.id ||
+        r.phase !== 'Choix' ||
+        r.paused ||
+        d?.step !== r.step ||
+        Date.now() >= r.until ||
+        !Number.isInteger(d.index) ||
+        !r.drawChoices[d.index]
+      )
+        return
+      selectDrawing(d.index)
+    })
+    s.on('drawingHint', (step) => {
+      if (!alive() || r.step !== step) return
+      const hint = drawings.hint(r)
+      if (hint) s.emit('drawingHint', { step, hint })
+    })
     function advance() {
       if (!alive() || r.paused) return
       switch (r.phase) {
+        case 'Choix':
+          return selectDrawing(randomInt(3))
         case 'Introduction':
         case 'Classement':
           begin()
@@ -597,6 +637,12 @@ module.exports = function attach(io, rooms, scale = 1) {
           rounds.every((x) => x.mode === 'Dessin')
         )
           return emit('Il faut deux joueurs pour dessiner et deviner.')
+        r.drawCategory =
+          typeof cfg.drawCategory === 'string' &&
+          Object.hasOwn(drawings.groups, cfg.drawCategory)
+            ? cfg.drawCategory
+            : ''
+        r.drawLevel = [1, 2, 3].includes(cfg.drawLevel) ? cfg.drawLevel : 0
         r.rounds = rounds
       } catch (e) {
         return emit(e.message)
@@ -701,15 +747,7 @@ module.exports = function attach(io, rooms, scale = 1) {
         return
       if (Date.now() - lastGuess < 350) return
       lastGuess = Date.now()
-      const clean = (t) =>
-        t
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .trim()
-          .replace(/^(un|une|le|la|des|les)\s+/, '')
-          .replace(/[^a-z0-9]/g, '')
-      if (clean(d.text) === clean(r.word)) reveal(p.id)
+      if (drawings.matches(d.text, r.word)) reveal(p.id)
       else s.emit('miss')
     })
     s.on('line', (a) => {
@@ -840,7 +878,10 @@ module.exports = function attach(io, rooms, scale = 1) {
         if (cmd === 'manualYT' && tv() && r.phase === 'Lecteur')
           return advance()
         if (cmd === 'next' && r.phase !== 'Lecteur') return advance()
-        if (cmd === 'skip' && ['Jeu', 'Décompte', 'Lecteur'].includes(r.phase))
+        if (
+          cmd === 'skip' &&
+          ['Choix', 'Jeu', 'Décompte', 'Lecteur'].includes(r.phase)
+        )
           return reveal(null, true)
         if (cmd === 'block') {
           const b = r.rounds[r.idx].block

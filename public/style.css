@@ -2132,3 +2132,53 @@ body.chalet {
     display: block;
   }
 }
+#drawFilters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+#drawFilters label {
+  font-size: 14px;
+  text-align: left;
+  color: #ffdc91;
+  max-width: 100%;
+}
+#drawFilters select {
+  display: block;
+  margin: 6px 0;
+}
+.drawingChoices {
+  display: grid;
+  gap: 12px;
+  margin: 20px auto;
+}
+.drawingChoices button {
+  text-align: left;
+  font-size: clamp(18px, 5vw, 24px);
+  background: #fff0cd;
+  box-shadow: 0 4px #b78447;
+  margin: 0;
+  padding: 14px 18px;
+}
+.drawingChoices span {
+  display: block;
+  color: #734226;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+#drawingHint {
+  color: #ffdc91;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.broadcast #view:has(#pad) .prompt {
+  min-height: 0;
+  margin: 6px auto;
+}
+.broadcast #view:has(#pad) p {
+  margin: 4px auto;
+}
+.broadcast #pad {
+  width: min(100%, 65vh);
+}
