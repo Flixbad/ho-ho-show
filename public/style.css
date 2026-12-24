@@ -1022,3 +1022,144 @@ dialog input::file-selector-button {
 #model:has(img) + button {
   position: relative;
 }
+
+.spark,
+.funNote {
+  position: fixed;
+  pointer-events: none;
+  z-index: 200;
+}
+.spark {
+  font-size: 26px;
+  margin: -16px;
+  line-height: 1;
+}
+.funNote {
+  bottom: 4vh;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #102649;
+  color: #fff4ce;
+  padding: 12px 24px;
+  border: 1px solid #fac973;
+  border-radius: 32px;
+}
+.cheers button,
+[data-fun] {
+  margin: 4px;
+  background: #193661;
+  color: white;
+  border: 1px solid #547297;
+}
+.cheers button {
+  font-size: 24px;
+}
+.inks {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  margin: 14px auto;
+}
+.inks [data-ink] {
+  padding: 0;
+  width: 38px;
+  height: 38px;
+  min-height: 0;
+  border: 2px solid #fff9;
+  border-radius: 50%;
+  box-shadow: none;
+}
+.inks [aria-pressed='true'] {
+  outline: 3px solid #ffdc80;
+  outline-offset: 1px;
+}
+#pad {
+  width: min(100%, 72vh, 720px);
+  display: block;
+  margin: auto;
+}
+#items {
+  flex-wrap: wrap;
+}
+#items button:disabled {
+  opacity: 0.55;
+}
+.giant {
+  font-size: clamp(115px, 30vmin, 300px);
+  line-height: 1.15;
+  text-shadow:
+    0 6px #9d501f,
+    0 0 46px #fac75588;
+}
+.lobby .crew .names {
+  max-height: none;
+  overflow: visible;
+  padding: 12px 0;
+  background: linear-gradient(transparent 78%, #a7dafa22);
+  border-radius: 16px;
+}
+.names:has(.guest:nth-child(4)) .guest:not(.waiting) {
+  min-width: 0;
+  width: calc(20% - 6px);
+}
+.names:has(.guest:nth-child(4)) .toy {
+  width: min(100%, 54px);
+}
+.guest b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guest .toy {
+    animation: hop 2.4s ease-in-out infinite;
+    transform-origin: bottom;
+  }
+  .guest:nth-child(even) .toy {
+    animation-delay: -1.2s;
+  }
+  .guest:nth-child(3n) .toy {
+    animation-delay: -0.6s;
+  }
+  .winners .toy {
+    animation: dance 1s ease-in-out infinite;
+    transform-origin: bottom;
+  }
+  .winners > div:nth-child(2) .toy {
+    animation-delay: -0.5s;
+  }
+  #view.enter {
+    animation: curtain 0.46s ease-out;
+  }
+}
+@keyframes hop {
+  50% {
+    transform: translateY(-5px) rotate(4deg);
+  }
+}
+@keyframes dance {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  25%,
+  75% {
+    transform: translateY(-10px);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes curtain {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

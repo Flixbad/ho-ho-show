@@ -71,7 +71,28 @@ test(
         .avatar,
       '001000',
     )
+    const snow = new Promise((resolve) => tv.once('fun', resolve))
+    a.emit('fun', { kind: 'snow', target: b.id })
+    assert.deepEqual(await snow, { kind: 'snow', target: b.id, from: a.id })
     await act('pair', pin, a)
+    await act('start', { mode: 'Dessin' })
+    const [artist, viewer, screen] = await Promise.all(
+      [a, b, tv].map((x) => next(x, (v) => v.phase === 'Jeu')),
+    )
+    assert(artist.secret)
+    assert.equal(viewer.secret, '')
+    assert.equal(screen.secret, '')
+    const drawing = await act(
+      'guess',
+      { text: artist.secret.toUpperCase(), step: artist.step },
+      b,
+    )
+    assert.deepEqual(
+      drawing.players.map((x) => x.gain),
+      [50, 100],
+    )
+    await act('control', { cmd: 'end' })
+    await act('control', { cmd: 'reset' })
     await act('start', { list: 'Quiz:2,Finale:1' })
     await act('control', { cmd: 'pause' }, a)
     await new Promise((r) => setTimeout(r, 250))
@@ -110,8 +131,8 @@ test(
       if (mode === 'Dessin') {
         const artist = q.actor === a.id ? a : b
         const line = new Promise((resolve) => tv.once('line', resolve))
-        artist.emit('line', [0, 0, 1, 1])
-        assert.deepEqual(await line, [0, 0, 1, 1])
+        artist.emit('line', [0, 0, 1, 1, 2])
+        assert.deepEqual(await line, [0, 0, 1, 1, 2])
       }
       await act('control', { cmd: 'block' }, a)
     }

@@ -101,6 +101,8 @@ const styles = [
       'Haut-de-forme',
       'Bois de renne',
       'Couronne',
+      'Auréole dorée',
+      'Diadème de glace',
     ],
   ],
   [
@@ -122,17 +124,21 @@ const styles = [
 const symbols = [
   toys.icons,
   [],
-  ['∅', '🎅', '⭐', '🎩', '🦌', '👑'],
+  ['∅', '🎅', '⭐', '🎩', '🦌', '👑', '💫', '❄️'],
   ['🙂', '👓', '😎', '😉', '🥸'],
   ['⭐', '🧣', '🎀', '🧥'],
   ['∅', '🍭', '🎁', '🌟', '🔔'],
 ]
+let wins = 0
+try {
+  wins = Number(localStorage.getItem('hoho-wins')) || 0
+} catch {}
 let tab = 0,
   angle = -0.12,
   drag = null
 try {
   const saved = localStorage.getItem('hoho-toy')
-  if (/^[0-5][0-5][0-5][0-4][0-3][0-4]$/.test(saved)) avatar = saved
+  if (/^[0-5][0-5][0-7][0-4][0-3][0-4]$/.test(saved)) avatar = saved
 } catch {}
 const portrait = (player, mood = '') => toys.portrait(player?.avatar, mood)
 function paint() {
@@ -159,6 +165,14 @@ function wardrobe() {
   styles[tab][1].forEach((label, i) => {
     const b = document.createElement('button')
     b.type = 'button'
+    if (tab === 2 && i >= 6 && wins < i - 5) {
+      b.disabled = true
+      b.textContent = '🔒'
+      b.title = label + ' · ' + (i - 5) + ' victoire(s)'
+      b.setAttribute('aria-label', b.title)
+      $('items').append(b)
+      return
+    }
     b.title = label
     b.setAttribute('aria-label', label)
     b.setAttribute('aria-pressed', String(i === +avatar[tab]))
@@ -198,7 +212,13 @@ styles.forEach(([label], i) => {
 click('previousToy', () => choose(0, (+avatar[0] + 5) % 6))
 click('nextToy', () => choose(0, (+avatar[0] + 1) % 6))
 click('surprise', () => {
-  avatar = styles.map(([, a]) => Math.floor(Math.random() * a.length)).join('')
+  avatar = styles
+    .map(([, a]) =>
+      Math.floor(
+        Math.random() * (a === styles[2][1] ? Math.min(8, 6 + wins) : a.length),
+      ),
+    )
+    .join('')
   choose(0, avatar[0])
 })
 $('model').onpointerdown = (e) => {
@@ -346,6 +366,7 @@ const modes = [
   ['Quiz uniquement', 'Quiz', '🧠', 'Culture générale'],
   ['Blind test', 'Blind test', '🎧', 'Extraits audio'],
   ['YouTube', 'YouTube', '🎬', 'Clips sur mobile'],
+  ['Dessin', 'Dessine et devine', '🎨', 'Un tour chacun'],
   ['Express', 'Express', '⚡', '3 jeux'],
   ['Grande soirée', 'Grande soirée', '🏆', '6 jeux'],
   ['Réveillon', 'Réveillon', '🎄', '12 jeux + finale'],
@@ -385,6 +406,7 @@ $('settings').noValidate = true
 $('mode').onchange = () => {
   availability()
   const m = $('mode').value
+  $('options').hidden = m === 'Dessin'
   $('ytSetup').hidden = m !== 'YouTube'
 
   $('prefTitle').textContent = m === 'Personnalisé' ? 'Sur mesure' : m
@@ -407,6 +429,8 @@ $('mode').onchange = () => {
     {
       'Blind test': '🎧 Tirage aléatoire parmi les extraits jouables',
       YouTube: '15 secondes par clip · Lecture sur le téléphone organisateur',
+      Dessin:
+        '60 s par dessin · 100 points pour le premier qui trouve, 50 pour le dessinateur',
       Express: '6 questions · 3 votes · 3 questions finales',
       'Grande soirée': 'Quiz · Blind test · Vote · Cadeaux · Dessin · Finale',
       Réveillon: '12 jeux et une finale à points doublés',
@@ -426,7 +450,8 @@ $('settings').onsubmit = (e) => {
     return alert('Scanne le QR code pour ajouter un premier joueur.')
   if (mode === 'YouTube' && !state.remote) return $('linkPhone').showModal()
   const own = [...$('own').querySelectorAll('input')].map((e) => e.value.trim())
-  const useOwn = !['Blind test', 'YouTube'].includes(mode) && own.some(Boolean)
+  const useOwn =
+    !['Dessin', 'Blind test', 'YouTube'].includes(mode) && own.some(Boolean)
   if (
     useOwn &&
     (own.some((x) => !x || x.includes('|')) || new Set(own.slice(1)).size !== 4)
@@ -528,10 +553,14 @@ function media(r) {
   el.controls = true
   $('media').append(el)
 }
-function draw([x, y, a, b]) {
+let pen = 0
+const inks = ['#132340', '#df2045', '#1178ed', '#09905f', '#ffaf16', '#ffffff']
+function draw([x, y, a, b, ink = 0]) {
   const c = $('pad')?.getContext('2d')
   if (!c) return
-  c.lineWidth = 5
+  if (x === undefined) return c.clearRect(0, 0, 600, 360)
+  c.strokeStyle = inks[ink]
+  c.lineWidth = ink === 5 ? 32 : 6
   c.lineCap = 'round'
   c.beginPath()
   c.moveTo(x * 600, y * 360)
@@ -547,7 +576,9 @@ function canvas(old, mine) {
   let prev
   const point = (e) => {
     const b = pad.getBoundingClientRect()
-    return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]
+    return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height].map(
+      (v) => Math.max(0, Math.min(1, v)),
+    )
   }
   pad.onpointerdown = (e) => {
     pad.setPointerCapture(e.pointerId)
@@ -556,7 +587,7 @@ function canvas(old, mine) {
   pad.onpointermove = (e) => {
     if (!prev || state.paused) return
     const next = point(e),
-      a = prev.concat(next)
+      a = prev.concat(next, pen)
     draw(a)
     s.emit('line', a)
     prev = next
@@ -633,7 +664,17 @@ $('remote').onclick = (e) => {
 function timer() {
   if (!state) return
   const ms = state.paused ? state.left : Math.max(0, deadline - Date.now())
-  if ($('clock')) $('clock').textContent = Math.ceil(ms / 1000)
+  if ($('clock') && $('clock').textContent !== String(Math.ceil(ms / 1000))) {
+    $('clock').textContent = Math.ceil(ms / 1000)
+    if ($('clock').classList.contains('giant') && !reduced())
+      $('clock').animate(
+        [
+          { transform: 'scale(1.45)', opacity: 0 },
+          { transform: 'scale(1)', opacity: 1 },
+        ],
+        { duration: 420 },
+      )
+  }
   if ($('fill'))
     $('fill').style.transform = 'scaleX(' + ms / state.duration + ')'
 }
@@ -699,7 +740,9 @@ s.on('state', (r) => {
           ? r.players
               .map(
                 (x) =>
-                  '<span class="guest"><b>' +
+                  '<span class="guest" data-player="' +
+                  esc(x.id) +
+                  '"><b>' +
                   esc(x.name) +
                   '</b>' +
                   portrait(x) +
@@ -723,6 +766,23 @@ s.on('state', (r) => {
         '<h2>Bienvenue au chalet !</h2><p>Mission secrète · ' +
         esc(r.mission) +
         '</p>'
+      h +=
+        '<div class="cheers"><button data-fun="heart" aria-label="Cœur">❤️</button><button data-fun="laugh" aria-label="Rire">😂</button><button data-fun="clap" aria-label="Bravo">👏</button></div>'
+      if (r.players.length > 1)
+        h +=
+          '<p>Bataille de neige · Choisis ta cible</p>' +
+          r.players
+            .filter((x) => x.id !== s.id)
+            .map(
+              (x) =>
+                '<button data-fun="snow" data-target="' +
+                esc(x.id) +
+                '">❄️ ' +
+                esc(x.name) +
+                '</button>',
+            )
+            .join('')
+      h += '<p id="feedback" aria-live="polite"></p>'
       if (!r.remote)
         h +=
           '<button class="sub" id="pair">Associer comme télécommande</button>'
@@ -781,8 +841,13 @@ s.on('state', (r) => {
         : '<h2>Prépare tes oreilles…</h2>Le téléphone organisateur va lancer le clip.'
     if (r.phase === 'Décompte') h += '<div class="giant" id="clock"></div>'
     if (play || r.phase === 'Résultats') {
-      h += '<h2>' + esc(r.title) + '</h2>'
-      if (play)
+      h +=
+        '<h2>' +
+        (r.mode === 'Dessin' && !mine ? 'Devine le dessin' : esc(r.title)) +
+        '</h2>'
+      if (play && r.mode === 'Dessin')
+        h += '<div class="bar"><div id="fill"></div></div><b id="clock"></b> s'
+      else if (play)
         h +=
           '<div class="bar"><div id="fill"></div></div><p><b id="clock"></b> s · ' +
           r.players.filter((x) => x.done).length +
@@ -794,6 +859,31 @@ s.on('state', (r) => {
       if (r.secret) h += '<p>🤫 ' + esc(r.secret) + '</p>'
       if (play && r.mode === 'Dessin' && (tv || mine))
         h += '<canvas id="pad" width="600" height="360"></canvas>'
+      if (play && r.mode === 'Dessin') {
+        if (mine)
+          h +=
+            '<div class="inks">' +
+            inks
+              .map(
+                (color, i) =>
+                  '<button aria-label="' +
+                  ['Noir', 'Rouge', 'Bleu', 'Vert', 'Jaune', 'Gomme'][i] +
+                  '" data-ink="' +
+                  i +
+                  '" aria-pressed="' +
+                  (pen === i) +
+                  '" style="background:' +
+                  color +
+                  '">' +
+                  (i === 5 ? '🧽' : '') +
+                  '</button>',
+              )
+              .join('') +
+            '<button id="wipe">Effacer</button></div>'
+        else if (!tv)
+          h +=
+            '<form id="guess"><label for="proposal">Regarde le dessin sur la TV</label><p><input id="proposal" maxlength="70" autocomplete="off" placeholder="Ta réponse" required></p><button>Deviner</button><p id="feedback" aria-live="polite"></p></form>'
+      }
       if (r.options.length) {
         h +=
           '<div class="grid">' +
@@ -824,9 +914,9 @@ s.on('state', (r) => {
           '</div>'
       } else if (play) {
         if (first) h += '<h3>⚡ ' + esc(first.name) + '</h3>'
-        else if (!tv && !r.paused)
+        else if (!tv && !r.paused && r.mode !== 'Dessin')
           h += '<button class="red" data-i="0">⚡ Buzz !</button>'
-        if (r.control)
+        if (r.control && r.mode !== 'Dessin')
           a =
             '<p>Attribuer 100 points</p>' +
             r.players
@@ -877,7 +967,55 @@ s.on('state', (r) => {
       '</div>' +
       h
   if (r.ranking) h = board(r) + h
+  if (lobby && !tv)
+    h +=
+      '<small>🏆 ' +
+      wins +
+      ' victoire(s) · ' +
+      Math.min(2, wins) +
+      '/2 chapeaux débloqués</small>'
+  if (
+    end &&
+    changed &&
+    !tv &&
+    me &&
+    me.score > 0 &&
+    me.score === Math.max(...r.players.map((x) => x.score))
+  ) {
+    wins++
+    try {
+      localStorage.setItem('hoho-wins', String(wins))
+    } catch {}
+    if (wins <= 2)
+      h +=
+        '<p>🎁 ' +
+        (wins === 1 ? 'Auréole dorée' : 'Diadème de glace') +
+        ' débloqué dans les chapeaux pour ta prochaine connexion !</p>'
+  }
   view.innerHTML = h
+  view.dataset.phase = r.phase
+  if (changed && end) celebrate()
+  if ($('guess'))
+    $('guess').onsubmit = (e) => {
+      e.preventDefault()
+      if (!r.paused && $('proposal').value.trim())
+        s.emit('guess', { text: $('proposal').value, step: r.step })
+    }
+  click('wipe', () => {
+    if (!r.paused) {
+      draw([])
+      s.emit('line', [])
+    }
+  })
+  view.querySelectorAll('[data-ink]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        pen = +b.dataset.ink
+        view
+          .querySelectorAll('[data-ink]')
+          .forEach((el) => el.setAttribute('aria-pressed', el === b))
+      }),
+  )
   $('actions').innerHTML = a
   canvas(old, mine)
   timer()
@@ -898,6 +1036,12 @@ s.on('state', (r) => {
     view.querySelectorAll('.row').forEach((el) => {
       const y = el.offsetTop,
         key = el.dataset.id
+      if (positions[key] != null && positions[key] > y + 10) {
+        el.animate(
+          [{ backgroundColor: '#008969' }, { backgroundColor: 'transparent' }],
+          { duration: 1350 },
+        )
+      }
       if (positions[key] != null)
         el.animate(
           [
@@ -909,13 +1053,20 @@ s.on('state', (r) => {
             },
             { transform: 'none' },
           ],
-          { duration: 500 },
+          { duration: 800, easing: 'cubic-bezier(.16,1,.3,1)' },
         )
       positions[key] = y
     })
   }
 })
 view.onclick = (e) => {
+  const b = e.target.closest('[data-fun]')
+  if (b && !b.disabled) {
+    s.emit('fun', { kind: b.dataset.fun, target: b.dataset.target })
+    const buttons = view.querySelectorAll('[data-fun]')
+    buttons.forEach((el) => (el.disabled = true))
+    setTimeout(() => buttons.forEach((el) => (el.disabled = false)), 1000)
+  }
   if (e.target.dataset.i !== undefined)
     s.emit('answer', { step: state.step, i: +e.target.dataset.i })
 }
@@ -1096,3 +1247,134 @@ async function syncYoutube(r) {
       'Lecteur inaccessible. Vérifie la connexion ou passe ce clip.'
   }
 }
+
+function reduced() {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+s.on('miss', () => {
+  if (!$('proposal')) return
+  $('feedback').textContent = 'Essaie encore !'
+  $('proposal').select()
+})
+function spark(x, y, content, frames, duration, color) {
+  const el = document.createElement('span')
+  el.className = 'spark'
+  el.setAttribute('aria-hidden', 'true')
+  el.textContent = content
+  Object.assign(el.style, { left: x + 'px', top: y + 'px', color })
+  document.body.append(el)
+  el.animate(frames, { duration, fill: 'both' }).onfinish = () => el.remove()
+}
+function burst(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = (i * 2 * Math.PI) / n,
+      d = 40 + Math.random() * 100
+    spark(
+      x,
+      y,
+      i % 3 ? '✦' : '●',
+      [
+        { transform: 'scale(.1)' },
+        {
+          transform:
+            'translate(' +
+            Math.cos(a) * d +
+            'px,' +
+            Math.sin(a) * d +
+            'px) scale(.5)',
+          opacity: 0,
+        },
+      ],
+      900,
+      ['#ffdd72', '#fe6480', '#79f3ff'][i % 3],
+    )
+  }
+}
+function celebrate() {
+  if (reduced()) return
+  for (let i = 0; i < 8; i++)
+    setTimeout(() => {
+      if (!document.body.classList.contains('win')) return
+      burst(
+        innerWidth * (i % 2 ? 0.83 : 0.17),
+        innerHeight * (0.14 + Math.random() * 0.42),
+        20,
+      )
+      for (let j = 0; j < 10; j++)
+        spark(
+          Math.random() * innerWidth,
+          -40,
+          '▰',
+          [
+            { transform: 'rotate(0)' },
+            { transform: 'translate(40px,110vh) rotate(680deg)' },
+          ],
+          1900 + Math.random() * 1300,
+          ['#facc55', '#77eee4', '#ff5176'][j % 3],
+        )
+    }, i * 420)
+}
+s.on('fun', ({ kind, from, target }) => {
+  if (state?.phase !== 'Salon') return
+  const name = (id) => state.players.find((x) => x.id === id)?.name
+  const symbol = { snow: '❄️', heart: '❤️', clap: '👏', laugh: '😂' }[kind]
+  const msg = name(from) + ' ' + symbol + (target ? ' → ' + name(target) : '')
+  if (!tv) {
+    if ($('feedback')) $('feedback').textContent = msg
+    return
+  }
+  const guest = (id) =>
+    [...view.querySelectorAll('.guest')].find((x) => x.dataset.player === id)
+  const start = guest(from),
+    end = guest(target)
+  if (!start) return
+  const note = document.createElement('div')
+  note.className = 'funNote'
+  note.textContent = msg
+  document.querySelector('.funNote')?.remove()
+  document.body.append(note)
+  setTimeout(() => note.remove(), 1550)
+  if (reduced()) return
+  const center = (el) => {
+    const b = el.getBoundingClientRect()
+    return [b.left + b.width / 2, b.top + b.height / 2]
+  }
+  const [x, y] = center(start)
+  if (!end)
+    return spark(
+      x,
+      y,
+      symbol,
+      [
+        { transform: 'scale(.6)' },
+        { transform: 'translateY(-105px) scale(2)', opacity: 0 },
+      ],
+      1500,
+    )
+  const [u, v] = center(end)
+  spark(
+    x,
+    y,
+    '⚪',
+    [
+      { transform: 'translate(0,0)' },
+      {
+        transform:
+          'translate(' + (u - x) / 2 + 'px,' + ((v - y) / 2 - 75) + 'px)',
+      },
+      { transform: 'translate(' + (u - x) + 'px,' + (v - y) + 'px)' },
+    ],
+    520,
+  )
+  setTimeout(() => {
+    burst(u, v, 8)
+    end.animate(
+      [
+        { transform: 'rotate(-14deg)' },
+        { transform: 'rotate(14deg)' },
+        { transform: 'none' },
+      ],
+      350,
+    )
+  }, 520)
+})

@@ -16,6 +16,7 @@ const games = [
   'Finale',
 ]
 const plans = {
+  Dessin: 'Dessin:0',
   Express: 'Quiz:6,Vote:3,Finale:3',
   'Grande soirée': 'Quiz:10,Blind test:5,Vote:5,Cadeaux:3,Dessin:0,Finale:5',
   Réveillon:
@@ -369,13 +370,21 @@ module.exports = function attach(io, rooms, scale = 1) {
                 : mode === 'Cadeaux'
                   ? r.values.join(' / ') + ' pts'
                   : ['Mime', 'Dessin'].includes(mode)
-                    ? r.word
+                    ? r.word +
+                      (mode === 'Dessin' && winner
+                        ? ' · Bravo ' + name(winner)
+                        : '')
                     : winner
                       ? name(winner)
                       : 'Temps écoulé'
       for (const x of players) {
         const i = answers.get(x.id)
-        let pts = x.id === winner ? 100 : 0
+        let pts =
+          x.id === winner
+            ? 100
+            : mode === 'Dessin' && winner && x.id === r.actor
+              ? 50
+              : 0
         if (r.correct !== null) pts = i === r.correct ? x.pending : 0
         if (mode === 'Vote')
           pts = tally[i] && tally[i] === Math.max(...tally) ? 100 : 0
@@ -424,7 +433,9 @@ module.exports = function attach(io, rooms, scale = 1) {
     }
     s.on('create', (client) => {
       if (!client?.avatarPodium)
-        return emit('La version TV est ancienne. Actualise la page sur la TV puis recrée le salon pour afficher les avatars.')
+        return emit(
+          'La version TV est ancienne. Actualise la page sur la TV puis recrée le salon pour afficher les avatars.',
+        )
       if (r || rooms.size >= 200) return emit('Salon indisponible')
       let code
       do code = String(randomInt(100000, 1000000))
@@ -468,7 +479,7 @@ module.exports = function attach(io, rooms, scale = 1) {
         name,
         avatar:
           typeof d.avatar === 'string' &&
-          /^[0-5][0-5][0-5][0-4][0-3][0-4]$/.test(d.avatar)
+          /^[0-5][0-5][0-7][0-4][0-3][0-4]$/.test(d.avatar)
             ? d.avatar
             : '001000',
         score: 0,
@@ -497,7 +508,14 @@ module.exports = function attach(io, rooms, scale = 1) {
           return emit(
             'Associe le téléphone organisateur avec le code de la TV avant de lancer YouTube.',
           )
-        r.rounds = plan(cfg || {}, r.players)
+        const rounds = plan(cfg || {}, r.players)
+        if (
+          rounds.some((x) => x.mode === 'Dessin') &&
+          r.players.length < 2 &&
+          rounds.every((x) => x.mode === 'Dessin')
+        )
+          return emit('Il faut deux joueurs pour dessiner et deviner.')
+        r.rounds = rounds
       } catch (e) {
         return emit(e.message)
       }
@@ -517,7 +535,8 @@ module.exports = function attach(io, rooms, scale = 1) {
         advance()
     })
     s.on('answer', (d) => {
-      if (r?.mode === 'YouTube' && r.remote === s.id) return
+      if (r?.mode === 'Dessin' || (r?.mode === 'YouTube' && r.remote === s.id))
+        return
       if (
         !alive() ||
         !p ||
@@ -551,6 +570,58 @@ module.exports = function attach(io, rooms, scale = 1) {
       }
       send()
     })
+    let lastFun = 0,
+      lastGuess = 0
+    s.on('fun', (data) => {
+      const { kind, target } = data || {}
+      if (
+        !p ||
+        !alive() ||
+        r.phase !== 'Salon' ||
+        Date.now() - lastFun < 900 ||
+        !['snow', 'heart', 'laugh', 'clap'].includes(kind)
+      )
+        return
+      if (
+        kind === 'snow' &&
+        (!r.players.some((x) => x.id === target) || target === p.id)
+      )
+        return
+      lastFun = Date.now()
+      for (const id of [r.host, ...r.players.map((x) => x.id)])
+        io.to(id).emit('fun', {
+          from: p.id,
+          kind,
+          target: kind === 'snow' ? target : null,
+        })
+    })
+    s.on('guess', (d) => {
+      if (
+        !p ||
+        !alive() ||
+        r.mode !== 'Dessin' ||
+        r.phase !== 'Jeu' ||
+        r.paused ||
+        p.id === r.actor ||
+        d?.step !== r.step ||
+        typeof d.text !== 'string' ||
+        d.text.length > 70 ||
+        Date.now() >= r.until
+      )
+        return
+      if (Date.now() - lastGuess < 350) return
+      lastGuess = Date.now()
+      const clean = (t) =>
+        t
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim()
+          .replace(/^(un|une|le|la|des|les)\s+/, '')
+          .replace(/[^a-z0-9]/g, '')
+      if (clean(d.text) === clean(r.word)) reveal(p.id)
+      else s.emit('miss')
+    })
     s.on('line', (a) => {
       if (
         alive() &&
@@ -559,8 +630,12 @@ module.exports = function attach(io, rooms, scale = 1) {
         r.mode === 'Dessin' &&
         s.id === r.actor &&
         Array.isArray(a) &&
-        a.length === 4 &&
-        a.every((x) => Number.isFinite(x) && x >= 0 && x <= 1)
+        (a.length === 0 ||
+          (a.length === 5 &&
+            Number.isInteger(a[4]) &&
+            a[4] >= 0 &&
+            a[4] <= 5 &&
+            a.slice(0, 4).every((x) => Number.isFinite(x) && x >= 0 && x <= 1)))
       )
         io.to(r.host).emit('line', a)
     })
@@ -606,7 +681,12 @@ module.exports = function attach(io, rooms, scale = 1) {
       } else if (cmd === 'rank') r.ranking = !r.ranking
       else if (cmd === 'end') return finish()
       else if (!r.paused) {
-        if (cmd === 'winner' && r.phase === 'Jeu' && !r.options.length)
+        if (
+          cmd === 'winner' &&
+          r.mode !== 'Dessin' &&
+          r.phase === 'Jeu' &&
+          !r.options.length
+        )
           return reveal(value)
         if (cmd === 'manualYT' && tv() && r.phase === 'Lecteur')
           return advance()

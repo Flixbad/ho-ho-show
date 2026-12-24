@@ -385,6 +385,22 @@ function renderToy(code, yaw = 0, mood = '') {
     shape(new T.CylinderGeometry(0.39, 0.375, 0.148, 36), color, 0, 2.632, 0)
     star(0.11, 2.646, 0.383, 0.075)
   }
+  if (hat === 6) {
+    ball(gold, 0, 2.822, 0, 0.65, 0.068, 0.6)
+    star(0, 2.89, 0.525, 0.18)
+  }
+  if (hat === 7) {
+    ball('#62e6ff', 0, 2.53, 0, 0.78, 0.12, 0.7)
+    for (let j = -2; j <= 2; j++)
+      shape(
+        new T.ConeGeometry(0.15, 0.59 - Math.abs(j) * 0.1, 5),
+        j % 2 ? white : '#78dafa',
+        j * 0.25,
+        2.77,
+        0.42 - j * j * 0.055,
+      )
+    star(0, 2.59, 0.68, 0.12)
+  }
   if (hat === 5) {
     shape(new T.CylinderGeometry(0.485, 0.4, 0.216, 36), gold, 0, 2.662, 0)
     for (let j = 0; j < 7; j++) {
