@@ -208,12 +208,62 @@ fetch('/music-availability')
   .catch(() => {
     $('available').textContent = 'Catalogue indisponible. Recharge la page.'
   })
+const modes = [
+  ['Quiz uniquement', 'Quiz', '🧠', 'Culture générale'],
+  ['Blind test', 'Blind test', '🎧', 'Extraits audio'],
+  ['YouTube', 'YouTube', '🎬', 'Clips sur mobile'],
+  ['Express', 'Express', '⚡', '3 jeux'],
+  ['Grande soirée', 'Grande soirée', '🏆', '6 jeux'],
+  ['Réveillon', 'Réveillon', '🎄', '12 jeux + finale'],
+]
+function selectMode(value) {
+  $('mode').value = value
+  $('mode').onchange()
+  if (value === 'Personnalisé') $('prefs').showModal()
+}
+for (const [value, title, icon, info] of modes) {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.dataset.mode = value
+  el.innerHTML =
+    '<span aria-hidden="true">' +
+    icon +
+    '</span>' +
+    title +
+    '<em>' +
+    info +
+    '</em>'
+  el.onclick = () => selectMode(value)
+  $('modes').append(el)
+}
+click('customMode', () => selectMode('Personnalisé'))
+click('options', () => $('prefs').showModal())
+click('dismiss', () => $('prefs').close())
+click('savePrefs', () => {
+  if ($('prefs').querySelector(':invalid')) {
+    $('prefs').querySelector(':invalid').reportValidity()
+    return
+  }
+  $('prefs').close()
+})
+click('linked', () => $('linkPhone').close())
+$('settings').noValidate = true
 $('mode').onchange = () => {
   availability()
   const m = $('mode').value
   $('ytSetup').hidden = m !== 'YouTube'
-  for (const el of $('settings').querySelectorAll('details'))
-    el.hidden = m === 'YouTube'
+
+  $('prefTitle').textContent = m === 'Personnalisé' ? 'Sur mesure' : m
+  $('customMode').setAttribute('aria-pressed', String(m === 'Personnalisé'))
+  for (const el of $('modes').children)
+    el.setAttribute('aria-pressed', String(el.dataset.mode === m))
+  const [quiz, music] = $('prefs').querySelectorAll('details')
+  quiz.hidden = ['YouTube', 'Blind test'].includes(m)
+  music.hidden = ['YouTube', 'Quiz uniquement', 'Express'].includes(m)
+  quiz.open = !quiz.hidden
+  music.open = quiz.hidden && !music.hidden
+  $('options').textContent =
+    m === 'Personnalisé' ? '⚙  Modifier les tours' : '⚙  Réglages'
   for (const el of $('ytSetup').querySelectorAll('input'))
     el.disabled = m !== 'YouTube'
   $('songs').hidden = m !== 'Blind test'
@@ -237,6 +287,23 @@ s.on('launch', () => {
 $('settings').onsubmit = (e) => {
   e.preventDefault()
   const mode = $('mode').value
+  if ($('prefs').open) $('prefs').close()
+  if (!state?.players.length)
+    return alert('Scanne le QR code pour ajouter un premier joueur.')
+  if (mode === 'YouTube' && !state.remote) return $('linkPhone').showModal()
+  const own = [...$('own').querySelectorAll('input')].map((e) => e.value.trim())
+  const useOwn = !['Blind test', 'YouTube'].includes(mode) && own.some(Boolean)
+  if (
+    useOwn &&
+    (own.some((x) => !x || x.includes('|')) || new Set(own.slice(1)).size !== 4)
+  ) {
+    $('prefs').showModal()
+    $('own').closest('details').open = true
+    alert(
+      'Saisis une question et quatre réponses différentes, sans barre verticale.',
+    )
+    return
+  }
   if (mode === 'YouTube') return s.emit('start', { mode, ...youtubeConfig() })
   const list =
     mode === 'Personnalisé'
@@ -265,7 +332,7 @@ $('settings').onsubmit = (e) => {
     list,
     category: $('category').value,
     level: $('level').value,
-    custom: $('custom').value,
+    custom: useOwn ? own.join('|') : '',
   })
 }
 function audio() {
@@ -448,6 +515,12 @@ s.on('state', (r) => {
     mine = r.actor === s.id,
     me = r.players.find((x) => x.id === s.id)
   $('settings').hidden = !tv || !lobby
+  $('room').classList.toggle('lobby', tv && lobby)
+  if (!lobby) {
+    $('prefs').close()
+    $('linkPhone').close()
+  }
+  if (r.remote && $('linkPhone').open) $('linkPhone').close()
   document.body.classList.toggle('win', end)
   if (changed) {
     if (!lobby) window.scrollTo(0, 0)
@@ -467,14 +540,28 @@ s.on('state', (r) => {
   if (lobby) {
     if (tv) {
       const url = location.origin + '/?code=' + r.code
+
+      $('pin').textContent = r.pin
       h =
-        '<small>SCANNE POUR ENTRER</small><img width="170" alt="QR code" src="/qr?url=' +
+        '<div class="invite"><small>REJOINDRE LE SALON</small><img width="220" alt="QR code du salon" src="/qr?url=' +
         encodeURIComponent(url) +
-        '"><h2>Salon ' +
+        '"><div><span>Scanne ou saisis ce code</span><h2>' +
         r.code +
-        '</h2><details><summary>Associer mon téléphone</summary>Code organisateur · ' +
-        r.pin +
-        '</details>'
+        '</h2></div></div>' +
+        '<div class="crew"><div class="heading"><b>Joueurs</b><span>' +
+        r.players.length +
+        ' / 30</span></div><div class="names">' +
+        (r.players.length
+          ? r.players.map((x) => '<span>' + esc(x.name) + '</span>').join('')
+          : '<span class="waiting">En attente du premier joueur…</span>') +
+        '</div></div>' +
+        '<button class="quiet" id="pairTV">' +
+        (r.remote ? '✓ Télécommande associée' : '📱 Associer mon téléphone') +
+        '</button>'
+      $('go').textContent = r.players.length
+        ? 'Lancer la partie　→'
+        : 'En attente de joueurs'
+      $('go').disabled = !r.players.length
     } else {
       h =
         elf +
@@ -488,12 +575,13 @@ s.on('state', (r) => {
         h +=
           '<p>🎛 Télécommande associée</p><button class="red" id="launch">Lancer le programme de la TV</button>'
     }
-    h +=
-      '<p>' +
-      r.players.length +
-      '/30 · ' +
-      r.players.map((x) => esc(x.name)).join(' · ') +
-      '</p>'
+    if (!tv)
+      h +=
+        '<p>' +
+        r.players.length +
+        '/30 · ' +
+        r.players.map((x) => esc(x.name)).join(' · ') +
+        '</p>'
   } else if (end || r.phase === 'Classement' || r.phase === 'Introduction') {
     h =
       elf +
@@ -622,6 +710,12 @@ s.on('state', (r) => {
   $('actions').innerHTML = a
   canvas(old, mine)
   timer()
+  click('pairTV', () => {
+    if (r.remote) {
+      $('remote').open = true
+      $('remote').scrollIntoView()
+    } else $('linkPhone').showModal()
+  })
   click('pair', () =>
     s.emit('pair', prompt('Code organisateur affiché sur la TV')),
   )

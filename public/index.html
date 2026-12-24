@@ -49,8 +49,14 @@
       <div id="view"></div>
       <div id="media"></div>
       <form id="settings" hidden>
-        <h3>Programme de la soirée</h3>
-        <select id="mode" aria-label="Programme">
+        <div class="heading">
+          <h3>On joue à quoi ?</h3>
+          <button type="button" class="quiet" id="customMode">
+            ＋ Sur mesure
+          </button>
+        </div>
+        <div id="modes"></div>
+        <select id="mode" hidden aria-label="Programme">
           <option>Quiz uniquement</option>
           <option>Blind test</option>
           <option value="YouTube">Blind test YouTube · Essai</option>
@@ -59,110 +65,150 @@
           <option>Réveillon</option>
           <option>Personnalisé</option>
         </select>
-        <select id="count" aria-label="Questions">
-          <option value="10">10 questions</option>
-          <option value="20">20 questions</option>
-          <option value="30">30 questions</option>
-          <option value="50">50 questions</option>
-        </select>
-        <select id="songs" hidden aria-label="Nombre de morceaux">
-          <option value="5">5 morceaux</option>
-          <option value="10">10 morceaux</option>
-          <option value="15">15 morceaux</option>
-        </select>
-        <section id="ytSetup" hidden>
-          <p>
-            Associe un téléphone organisateur à la TV. Connecte ce téléphone à
-            une enceinte et garde le lecteur YouTube visible. L’organisateur
-            connaît les réponses et ne marque pas de points.
-          </p>
-          <div id="ytCats"></div>
-          <label
-            >De
-            <input
-              id="ytFrom"
-              type="number"
-              min="1970"
-              max="2026"
-              value="1970"
-              style="width: 7em"
-          /></label>
-          <label
-            >à
-            <input
-              id="ytTo"
-              type="number"
-              min="1970"
-              max="2026"
-              value="2026"
-              style="width: 7em"
-          /></label>
-          <input
-            id="ytArtist"
-            placeholder="Filtrer par artiste"
-            maxlength="60"
-          />
-          <select id="ytQuestion">
-            <option value="title">Devine le titre</option>
-            <option value="artist">Devine l’artiste</option>
+        <div class="setupLine">
+          <button type="button" id="options" class="quiet">⚙　Réglages</button
+          ><select id="count" aria-label="Questions">
+            <option value="10">10 questions</option>
+            <option value="20">20 questions</option>
+            <option value="30">30 questions</option>
+            <option value="50">50 questions</option>
           </select>
-          <select id="ytCount">
-            <option>5</option>
-            <option>1</option>
-            <option>3</option>
-            <option>10</option>
-            <option>15</option>
+          <select id="songs" hidden aria-label="Nombre de morceaux">
+            <option value="5">5 morceaux</option>
+            <option value="10">10 morceaux</option>
+            <option value="15">15 morceaux</option>
           </select>
-          clips
-          <p id="ytTotal"></p>
-        </section>
+        </div>
         <p id="summary"></p>
-        <div id="builder" hidden></div>
-        <details>
-          <summary>Catégorie, difficulté et question maison</summary>
-          <select id="category">
-            <option value="">Toutes les catégories</option></select
-          ><select id="level">
-            <option value="">Tous niveaux</option>
-            <option value="1">Facile</option>
-            <option value="2">Intermédiaire</option>
-            <option value="3">Difficile</option>
-          </select>
-          <input id="custom" placeholder="Question|Bonne réponse|B|C|D" />
-        </details>
-        <details>
-          <summary>Blind test · Catégories, défis et médias</summary>
-          <p>Sans sélection, toutes les catégories jouables sont mélangées.</p>
-          <div id="genres"></div>
-          <p id="available" aria-live="polite"></p>
-          <select id="challenge" aria-label="Défi">
-            <option value="title">Devine le titre</option>
-            <option value="artist">Devine l’artiste</option>
-            <option value="work">Film, jeu ou dessin animé</option>
-            <option value="year">Année de l’édition</option>
-          </select>
-          <select id="difficulty" aria-label="Difficulté musicale">
-            <option value="">Tous niveaux</option>
-            <option value="1">Facile</option>
-            <option value="2">Intermédiaire</option>
-            <option value="3">Difficile</option>
-          </select>
-          <label><input type="checkbox" id="flash" />Flash · 5 secondes</label>
-          <p>
-            Le blind test tire des morceaux en ligne. Pour les remplacer,
-            sélectionne tes propres extraits. Sans photo, montre une image à la
-            table.
-          </p>
-          <label
-            >Blind test
-            <input type="file" id="music" multiple accept="audio/*" /></label
-          ><label
-            >Photos <input type="file" id="photos" multiple accept="image/*"
-          /></label>
-        </details>
-        <button class="red">Lancer la partie</button>
+        <button class="red" id="go">Lancer la partie　→</button>
+        <dialog id="prefs">
+          <div class="heading">
+            <h3 id="prefTitle"></h3>
+            <button
+              type="button"
+              id="dismiss"
+              class="quiet"
+              aria-label="Fermer"
+            >
+              ✕
+            </button>
+          </div>
+          <section id="ytSetup" hidden>
+            <p>
+              Associe un téléphone organisateur à la TV. Connecte ce téléphone à
+              une enceinte et garde le lecteur YouTube visible. L’organisateur
+              connaît les réponses et ne marque pas de points.
+            </p>
+            <div id="ytCats"></div>
+            <label
+              >De
+              <input
+                id="ytFrom"
+                type="number"
+                min="1970"
+                max="2026"
+                value="1970"
+                style="width: 7em"
+            /></label>
+            <label
+              >à
+              <input
+                id="ytTo"
+                type="number"
+                min="1970"
+                max="2026"
+                value="2026"
+                style="width: 7em"
+            /></label>
+            <input
+              id="ytArtist"
+              placeholder="Filtrer par artiste"
+              maxlength="60"
+            />
+            <select id="ytQuestion">
+              <option value="title">Devine le titre</option>
+              <option value="artist">Devine l’artiste</option>
+            </select>
+            <select id="ytCount">
+              <option>5</option>
+              <option>1</option>
+              <option>3</option>
+              <option>10</option>
+              <option>15</option>
+            </select>
+            clips
+            <p id="ytTotal"></p>
+          </section>
+          <div id="builder" hidden></div>
+          <details>
+            <summary>Catégorie, difficulté et question maison</summary>
+            <select id="category">
+              <option value="">Toutes les catégories</option></select
+            ><select id="level">
+              <option value="">Tous niveaux</option>
+              <option value="1">Facile</option>
+              <option value="2">Intermédiaire</option>
+              <option value="3">Difficile</option>
+            </select>
+            <div id="own">
+              <h4>Question maison · facultatif</h4>
+              <input placeholder="Ta question" maxlength="125" /><input
+                placeholder="Bonne réponse"
+                maxlength="48"
+              /><input placeholder="Mauvaise réponse 1" maxlength="48" /><input
+                placeholder="Mauvaise réponse 2"
+                maxlength="48"
+              /><input placeholder="Mauvaise réponse 3" maxlength="48" />
+            </div>
+          </details>
+          <details>
+            <summary>Blind test · Catégories, défis et médias</summary>
+            <p>
+              Sans sélection, toutes les catégories jouables sont mélangées.
+            </p>
+            <div id="genres"></div>
+            <p id="available" aria-live="polite"></p>
+            <select id="challenge" aria-label="Défi">
+              <option value="title">Devine le titre</option>
+              <option value="artist">Devine l’artiste</option>
+              <option value="work">Film, jeu ou dessin animé</option>
+              <option value="year">Année de l’édition</option>
+            </select>
+            <select id="difficulty" aria-label="Difficulté musicale">
+              <option value="">Tous niveaux</option>
+              <option value="1">Facile</option>
+              <option value="2">Intermédiaire</option>
+              <option value="3">Difficile</option>
+            </select>
+            <label
+              ><input type="checkbox" id="flash" />Flash · 5 secondes</label
+            >
+            <p>
+              Le blind test tire des morceaux en ligne. Pour les remplacer,
+              sélectionne tes propres extraits. Sans photo, montre une image à
+              la table.
+            </p>
+            <label
+              >Blind test
+              <input type="file" id="music" multiple accept="audio/*" /></label
+            ><label
+              >Photos <input type="file" id="photos" multiple accept="image/*"
+            /></label>
+          </details>
+          <button type="button" id="savePrefs">Terminé</button>
+        </dialog>
       </form>
       <div id="actions"></div>
+      <dialog id="linkPhone">
+        <h3>Télécommande</h3>
+        <p>
+          Rejoins le salon sur ton téléphone puis touche « Associer comme
+          télécommande ».
+        </p>
+        <small>CODE ORGANISATEUR</small>
+        <h2 id="pin"></h2>
+        <button id="linked" type="button">Fermer</button>
+      </dialog>
       <details hidden id="remote">
         <summary>🎛 Télécommande</summary>
         <div id="buttons"></div>

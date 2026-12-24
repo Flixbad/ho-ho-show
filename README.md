@@ -31,7 +31,7 @@ Le mode Blind test propose 5, 10 ou 15 extraits de Noël de 20 secondes en strea
 
 Node.js 22 ou 24. Exécuter `npm ci`, `npm test`, puis `npm start`. Entrée Hostinger `server.js`, branche main, racine du dépôt, sans compilation. Utiliser une seule instance et le port fourni par PORT ou 3000. En local ouvrir l’adresse réseau du PC sur le port 3000 avant de scanner le QR.
 
-Les salons sont en mémoire. Garder les onglets ouverts. Une déconnexion supprime le joueur et son score. Fermer la TV ou redémarrer le serveur supprime le salon. Les codes sont destinés à un usage entre proches. Ne pas publier les médias privés.
+Les salons sont en mémoire. Garder les onglets ouverts. En cas de perte réseau, laisser la page ouverte. Le serveur réserve la place pendant deux minutes et suspend le chronomètre si la TV se déconnecte. Un rechargement de page, une fermeture définitive de la TV ou un redémarrage du serveur ne permettent pas cette reprise. Les codes sont destinés à un usage entre proches. Ne pas publier les médias privés.
 
 ## Discothèque privée
 
