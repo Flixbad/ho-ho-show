@@ -278,7 +278,8 @@ module.exports = function attach(io, rooms, scale = 1) {
                 : me.id === actor && ['Dessin', 'Mime'].includes(mode)
                   ? r.word
                   : '',
-          players: players.map(({ id, name, score, gain }) => ({
+          players: players.map(({ id, name, score, gain, avatar }) => ({
+            avatar,
             id,
             name,
             score,
@@ -460,7 +461,17 @@ module.exports = function attach(io, rooms, scale = 1) {
           'Vérifie le code, choisis un pseudo unique et rejoins avant le départ.',
         )
       r = room
-      p = { id: s.id, name, score: 0, mission: mix(missions)[0] }
+      p = {
+        id: s.id,
+        name,
+        avatar:
+          typeof d.avatar === 'string' &&
+          /^[0-5][0-5][0-5][0-4][0-3][0-4]$/.test(d.avatar)
+            ? d.avatar
+            : '001000',
+        score: 0,
+        mission: mix(missions)[0],
+      }
       r.players.push(p)
       ticket()
       send()

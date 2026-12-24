@@ -58,8 +58,16 @@ test(
       })
     const { code, pin } = await act('create')
     assert.match(await (await fetch(url + '/qr?url=' + url)).text(), /<svg/)
-    await act('join', { code, name: 'A' }, a)
-    await act('join', { code, name: 'B' }, b)
+    assert.equal(
+      (await act('join', { code, name: 'A', avatar: '122222' }, a)).players[0]
+        .avatar,
+      '122222',
+    )
+    assert.equal(
+      (await act('join', { code, name: 'B', avatar: 'invalid' }, b)).players[1]
+        .avatar,
+      '001000',
+    )
     await act('pair', pin, a)
     await act('start', { list: 'Quiz:2,Finale:1' })
     await act('control', { cmd: 'pause' }, a)
@@ -71,14 +79,14 @@ test(
     const seen = new Set()
     for (let n = 0; n < 3; n++) {
       const q = await next(tv, (v) => v.phase === 'Jeu' && v.idx === n)
-      if(n===1){
-        const paused=next(a,v=>v.paused)
-        const resumed=next(tv,v=>v.phase==='Jeu'&&!v.paused)
+      if (n === 1) {
+        const paused = next(a, (v) => v.paused)
+        const resumed = next(tv, (v) => v.phase === 'Jeu' && !v.paused)
         tv.io.engine.close()
-        assert.equal((await paused).idx,n)
-        const back=await resumed
-        assert.equal(back.title,q.title)
-        assert.equal(back.step,q.step)
+        assert.equal((await paused).idx, n)
+        const back = await resumed
+        assert.equal(back.title, q.title)
+        assert.equal(back.step, q.step)
       }
       assert.equal(q.correct, undefined)
       seen.add(q.title)

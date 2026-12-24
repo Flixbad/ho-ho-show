@@ -690,3 +690,331 @@ dialog input::file-selector-button {
     padding-block: 6px;
   }
 }
+#login {
+  padding: 18px;
+  width: min(470px, 95vw);
+  background: linear-gradient(165deg, #193a60f7, #081831fa 68%);
+  border-color: #9bbddd66;
+}
+.toyhead,
+.atelier,
+#items,
+.credentials {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.toyhead button,
+.toyhead a,
+.atelier button,
+#parts button,
+#items button {
+  color: #fff;
+  padding: 0;
+  margin: 0;
+  background: #ffffff0b;
+  border: 1px solid #ffffff20;
+  box-shadow: none;
+}
+.toyhead a,
+.toyhead button,
+.atelier button {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  border-radius: 50%;
+  font-size: 21px;
+}
+.toyhead h2 {
+  font: 700 clamp(20px, 5.6vw, 28px) Georgia;
+  margin: 0;
+}
+.atelier {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse closest-side, #4786a974, transparent);
+  margin: 5px 0;
+}
+.atelier:before,
+.atelier:after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  bottom: 3%;
+  width: 48%;
+  height: 13%;
+  background: linear-gradient(#abcfea, #5681a7);
+  box-shadow:
+    0 6px #315076,
+    0 11px 22px #0005,
+    inset 0 0 0 2px #c5eafb;
+}
+.atelier:after {
+  width: 27%;
+  bottom: 5%;
+  height: 10%;
+  box-shadow: none;
+  background: #132747aa;
+  filter: blur(5px);
+}
+.atelier button {
+  font: 32px/1 Georgia;
+  flex-shrink: 0;
+}
+#model {
+  touch-action: pan-y;
+  cursor: grab;
+  height: clamp(170px, 31svh, 310px);
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+#model canvas,
+#model img {
+  height: clamp(170px, 31svh, 310px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  touch-action: pan-y;
+  background: transparent;
+  animation: none;
+}
+#model:active {
+  cursor: grabbing;
+}
+#model span {
+  font-size: 95px;
+}
+#toyName {
+  font: 800 21px system-ui;
+  color: #ffdd97;
+  margin: 8px 0 12px;
+}
+#parts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+#parts button {
+  font-size: 14px;
+  height: 38px;
+  border-radius: 11px;
+}
+#items {
+  justify-content: center;
+  gap: 7px;
+  margin: 14px 0 6px;
+}
+#items button {
+  height: clamp(38px, 11vw, 52px);
+  width: clamp(38px, 11vw, 52px);
+  font-size: clamp(20px, 6.3vw, 30px);
+  border-radius: 14px;
+}
+#items button[style]:before {
+  content: '';
+  display: block;
+  background: var(--swatch);
+  width: 70%;
+  height: 70%;
+  border-radius: 50%;
+  margin: auto;
+  box-shadow: inset 0 3px 4px #fff5;
+}
+#items button[aria-pressed='true'],
+#parts button[aria-pressed='true'] {
+  background: #ffdf9a;
+  color: #402006;
+  box-shadow: 0 3px #be8343;
+}
+#current {
+  font-size: 14px;
+  color: #c2d6ea;
+}
+.credentials {
+  gap: 9px;
+}
+#login .credentials input {
+  min-width: 0;
+  width: 54%;
+  margin: 12px 0 10px;
+  padding: 13px;
+  font-size: 16px;
+  background: #06132c;
+  color: white;
+  border: 1px solid #6584aa;
+  text-align: center;
+}
+#login .credentials #code {
+  width: 46%;
+}
+.credentials input::placeholder {
+  color: #bccdea;
+}
+#ready {
+  width: 100%;
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+.toy {
+  display: inline-block;
+  width: 64px;
+  vertical-align: middle;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 4px #0003);
+  animation: arrive 0.4s ease-out;
+}
+.names {
+  max-height: 139px;
+  justify-content: center;
+}
+.names .guest:not(.waiting) {
+  width: 29%;
+  min-width: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: transparent;
+  padding: 0;
+}
+.guest b {
+  font-size: 14px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.guest .toy {
+  width: 82px;
+}
+.myToy .toy {
+  width: 150px;
+}
+.row > span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  text-align: left;
+  gap: 6px;
+}
+.winners {
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  gap: 6px;
+  margin: 28px auto;
+}
+.winners > div {
+  width: 31%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.winners > div:nth-child(2) {
+  order: -1;
+}
+.winners b {
+  max-width: 100%;
+  font-size: clamp(15px, 2vw, 24px);
+}
+.winners .toy {
+  width: min(100%, 165px);
+}
+.winners section {
+  border-radius: 12px 12px 0 0;
+  width: 100%;
+  background: linear-gradient(#51749b, #294063);
+  padding: 10px 0 40px;
+}
+.winners > div:first-child section {
+  background: linear-gradient(#f2c365, #ae6528);
+  color: #28180c;
+  padding-bottom: 85px;
+}
+.winners > div:nth-child(3) section {
+  background: linear-gradient(#b36748, #6c3540);
+  padding-bottom: 20px;
+}
+@keyframes arrive {
+  from {
+    transform: translateY(-22px) scale(0.7);
+  }
+  70% {
+    transform: translateY(3px) scale(1.05);
+  }
+}
+@keyframes celebrate {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  48% {
+    transform: translateY(-12%) rotate(9deg);
+  }
+}
+@keyframes droop {
+  to {
+    transform: rotate(9deg) translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toy.happy {
+    animation: celebrate 0.75s infinite ease-in-out;
+  }
+  .toy.sad,
+  .toy.sleep {
+    animation: droop 1.6s ease infinite alternate;
+  }
+}
+@media (max-height: 780px) and (max-width: 600px) {
+  #login {
+    padding: 12px;
+  }
+  #model,
+  #model canvas,
+  #model img {
+    height: clamp(132px, 26svh, 195px);
+  }
+  #toyName {
+    margin: 4px 0 7px;
+  }
+  #items {
+    margin: 10px 0 4px;
+  }
+  #login .credentials input {
+    margin: 9px 0;
+    padding: 11px 5px;
+  }
+}
+@media (max-width: 370px) {
+  #items {
+    gap: 4px;
+  }
+  #parts button {
+    font-size: 12px;
+  }
+  #login .credentials input {
+    padding: 10px 4px;
+    font-size: 14px;
+  }
+}
+@media (min-width: 851px) and (max-height: 800px) {
+  .names {
+    max-height: 110px;
+  }
+}
+#model canvas,
+#model img {
+  pointer-events: none;
+}
+#model {
+  overflow: hidden;
+}
+#model:has(img) + button {
+  position: relative;
+}

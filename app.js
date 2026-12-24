@@ -7,7 +7,7 @@ const publicDir = require('path').join(__dirname, 'public')
 const read = (file) =>
   require('fs').readFileSync(require('path').join(publicDir, file))
 let page = read('index.html').toString()
-for (const file of ['game.js', 'style.css']) {
+for (const file of ['game.js', 'style.css', 'toys.js']) {
   const data = read(file)
   const version = require('crypto')
     .createHash('sha256')

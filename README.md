@@ -46,3 +46,9 @@ Recharger le salon pour voir les nouvelles catégories. Les défis par artiste, 
 Associer un téléphone organisateur depuis le salon. Garder la page visible sur ce téléphone et utiliser un autre téléphone pour répondre. Choisir le mode YouTube sur la TV. Le tirage sans répétition porte sur 30 liens prédéfinis et se limite au nombre de clips correspondant aux filtres. La recherche par artiste est locale.
 
 Appuyer sur Lecture sur le téléphone organisateur. Le lecteur YouTube officiel signale le début de la manche de 15 secondes. Si une vidéo refuse l’intégration, passer le clip ou ouvrir son lien sur YouTube, lancer le chrono manuellement depuis la TV, puis arrêter la vidéo et revenir au salon. Aucun fichier vidéo ou audio YouTube n’est stocké.
+
+## Figurines
+
+Le sélecteur conserve les six choix dans le navigateur local. Sur le réseau, le serveur valide et transmet uniquement les indices des options. Le modèle Three.js est manipulable au doigt. Les appareils sans WebGL utilisent 36 aperçus fixes par personnage et couleur. Les accessoires sont transmis même depuis ces appareils.
+
+Modifier figures.js puis exécuter npm run avatars pour reconstruire public/toys.js avant publication. Le fichier compilé est servi localement avec la licence Three.js.

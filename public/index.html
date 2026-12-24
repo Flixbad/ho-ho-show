@@ -4,7 +4,10 @@
     name="viewport"
     content="width=device-width, initial-scale=1"
   /><title>Ho Ho Show · Le réveillon</title>
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="icon" href="/fallback/00.webp" /><link
+    rel="stylesheet"
+    href="/style.css"
+  />
   <header>
     <strong>✦ Ho Ho Show</strong>
     <nav>
@@ -20,16 +23,49 @@
       ><button id="join">Rejoindre sur téléphone</button>
     </section>
     <form hidden id="login">
-      <h2>Entre dans le chalet</h2>
-      <input
-        placeholder="Code à 6 chiffres"
-        id="code"
-        inputmode="numeric"
-        pattern="[0-9]{6}"
-        required
-      /><input id="name" placeholder="Ton pseudo" maxlength="18" required />
-      <div id="avatars"></div>
-      <button class="red">Rejoindre</button>
+      <div class="toyhead">
+        <a href="/" aria-label="Retour à l’accueil">←</a>
+        <h2>Ton personnage</h2>
+        <button
+          id="surprise"
+          type="button"
+          aria-label="Personnage aléatoire"
+          title="Au hasard"
+        >
+          🎲
+        </button>
+      </div>
+      <div class="atelier">
+        <button
+          id="previousToy"
+          type="button"
+          aria-label="Personnage précédent"
+        >
+          ‹
+        </button>
+        <div
+          id="model"
+          tabindex="0"
+          aria-label="Glisse pour tourner le personnage"
+        ></div>
+        <button id="nextToy" type="button" aria-label="Personnage suivant">
+          ›
+        </button>
+      </div>
+      <div id="toyName" aria-live="polite"></div>
+      <div id="parts"></div>
+      <div id="items"></div>
+      <div id="current" aria-live="polite"></div>
+      <div class="credentials">
+        <input
+          placeholder="Code à 6 chiffres"
+          id="code"
+          inputmode="numeric"
+          pattern="[0-9]{6}"
+          required
+        /><input id="name" placeholder="Ton pseudo" maxlength="18" required />
+      </div>
+      <button class="red" id="ready">Je suis prêt !　→</button>
     </form>
     <section hidden id="room">
       <div id="ytBox" hidden>
@@ -218,5 +254,6 @@
     </section>
   </main>
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/toys.js"></script>
   <script src="/game.js"></script>
 </html>

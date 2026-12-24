@@ -11,7 +11,7 @@ const click = (id, fn) => {
 }
 let tv = false,
   state,
-  avatar = '🎅',
+  avatar = '001000',
   deadline = 0,
   sound = false,
   ctx,
@@ -83,32 +83,165 @@ click('create', () => {
 function join() {
   $('home').hidden = true
   $('login').hidden = false
+  wardrobe()
 }
 click('join', join)
-for (const icon of [
-  '🎅',
-  '🦌',
-  '🐻',
-  '⛄',
-  '🧝',
-  '🐧',
-  '🦊',
-  '🐼',
-  '🤶',
-  '🐱',
-  '🐶',
-  '🐨',
-]) {
+const styles = [
+  ['Personnage', toys.names],
+  [
+    'Couleur',
+    ['Cerise', 'Sapin', 'Givre', 'Myrtille', 'Mandarine', 'Framboise'],
+  ],
+  [
+    'Chapeau',
+    [
+      'Sans chapeau',
+      'Bonnet de Noël',
+      'Bonnet étoilé',
+      'Haut-de-forme',
+      'Bois de renne',
+      'Couronne',
+    ],
+  ],
+  [
+    'Visage',
+    [
+      'Sourire',
+      'Lunettes dorées',
+      'Lunettes de soleil',
+      'Clin d’œil',
+      'Moustache',
+    ],
+  ],
+  ['Tenue', ['Pull étoilé', 'Écharpe', 'Nœud papillon', 'Veste festive']],
+  [
+    'Objet',
+    ['Mains libres', 'Sucre d’orge', 'Cadeau', 'Baguette étoilée', 'Clochette'],
+  ],
+]
+const symbols = [
+  toys.icons,
+  [],
+  ['∅', '🎅', '⭐', '🎩', '🦌', '👑'],
+  ['🙂', '👓', '😎', '😉', '🥸'],
+  ['⭐', '🧣', '🎀', '🧥'],
+  ['∅', '🍭', '🎁', '🌟', '🔔'],
+]
+let tab = 0,
+  angle = -0.12,
+  drag = null
+try {
+  const saved = localStorage.getItem('hoho-toy')
+  if (/^[0-5][0-5][0-5][0-4][0-3][0-4]$/.test(saved)) avatar = saved
+} catch {}
+const portrait = (player, mood = '') => toys.portrait(player?.avatar, mood)
+function paint() {
+  const el = toys.renderToy(avatar, angle)
+  if (el) {
+    if (el.parentNode !== $('model')) $('model').replaceChildren(el)
+  } else {
+    $('model').innerHTML = portrait({ avatar })
+    $('model').title =
+      'Aperçu simplifié · Les accessoires seront visibles sur une TV compatible 3D.'
+  }
+}
+function wardrobe() {
+  paint()
+  $('toyName').textContent = toys.names[+avatar[0]]
+  $('current').textContent =
+    ($('model').querySelector('img') ? 'Aperçu simplifié · ' : '') +
+    (tab === 0
+      ? $('model').querySelector('img')
+        ? 'Personnage'
+        : 'Glisse pour faire tourner'
+      : styles[tab][1][+avatar[tab]])
+  $('items').replaceChildren()
+  styles[tab][1].forEach((label, i) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.title = label
+    b.setAttribute('aria-label', label)
+    b.setAttribute('aria-pressed', String(i === +avatar[tab]))
+    if (tab === 2 && i === 4 && avatar[0] === '0') b.disabled = true
+    if (tab === 1) b.style.setProperty('--swatch', toys.palette[i])
+    else b.textContent = symbols[tab][i]
+    b.onclick = () => {
+      choose(tab, i)
+      $('items').children[i].focus({ preventScroll: true })
+    }
+    $('items').append(b)
+  })
+  for (const [i, b] of [...$('parts').children].entries())
+    b.setAttribute('aria-pressed', String(tab === i))
+  try {
+    localStorage.setItem('hoho-toy', avatar)
+  } catch {}
+}
+function choose(index, value) {
+  const a = avatar.split('')
+  a[index] = value
+  if (+a[0] === 0 && +a[2] === 4) a[2] = 0
+  avatar = a.join('')
+  angle = -0.12
+  wardrobe()
+}
+styles.forEach(([label], i) => {
   const b = document.createElement('button')
   b.type = 'button'
-  b.textContent = icon
-  if (icon === avatar) b.className = 'selected'
+  b.textContent = label
   b.onclick = () => {
-    $('avatars').querySelector('.selected').className = ''
-    b.className = 'selected'
-    avatar = icon
+    tab = i
+    wardrobe()
   }
-  $('avatars').append(b)
+  $('parts').append(b)
+})
+click('previousToy', () => choose(0, (+avatar[0] + 5) % 6))
+click('nextToy', () => choose(0, (+avatar[0] + 1) % 6))
+click('surprise', () => {
+  avatar = styles.map(([, a]) => Math.floor(Math.random() * a.length)).join('')
+  choose(0, avatar[0])
+})
+$('model').onpointerdown = (e) => {
+  drag = e.clientX
+  $('model').setPointerCapture(e.pointerId)
+}
+$('model').onpointermove = (e) => {
+  if (drag === null) return
+  angle += (e.clientX - drag) * 0.026
+  drag = e.clientX
+  paint()
+}
+$('model').onlostpointercapture = () => {
+  drag = null
+  angle = -0.12
+  paint()
+}
+$('model').onkeydown = (e) => {
+  if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    angle += e.key === 'ArrowRight' ? 0.35 : -0.35
+    paint()
+  }
+}
+function champions(r) {
+  const winners = [...r.players].sort((a, b) => b.score - a.score).slice(0, 3)
+  return (
+    '<div class="winners">' +
+    winners
+      .map(
+        (x, i) =>
+          '<div><b>' +
+          esc(x.name) +
+          '</b>' +
+          portrait(x, 'happy') +
+          '<section>' +
+          ['🥇', '🥈', '🥉'][i] +
+          '<br>' +
+          x.score +
+          ' pts</section></div>',
+      )
+      .join('') +
+    '</div>'
+  )
 }
 const code = new URLSearchParams(location.search).get('code')
 if (code) {
@@ -120,7 +253,8 @@ $('login').onsubmit = (e) => {
   if ($('name').value.trim())
     s.emit('join', {
       code: $('code').value,
-      name: avatar + ' ' + $('name').value.trim(),
+      avatar,
+      name: $('name').value.trim(),
     })
 }
 fetch('/catalogue')
@@ -441,6 +575,16 @@ function board(r) {
           '"><span>' +
           (['🥇', '🥈', '🥉'][i] || i + 1) +
           ' ' +
+          portrait(
+            x,
+            r.paused
+              ? 'sleep'
+              : r.phase === 'Résultats'
+                ? x.gain
+                  ? 'happy'
+                  : 'sad'
+                : '',
+          ) +
           esc(x.name) +
           '</span><b>' +
           (x.gain ? ' +' + x.gain + ' · ' : '') +
@@ -552,7 +696,16 @@ s.on('state', (r) => {
         r.players.length +
         ' / 30</span></div><div class="names">' +
         (r.players.length
-          ? r.players.map((x) => '<span>' + esc(x.name) + '</span>').join('')
+          ? r.players
+              .map(
+                (x) =>
+                  '<span class="guest"><b>' +
+                  esc(x.name) +
+                  '</b>' +
+                  portrait(x) +
+                  '</span>',
+              )
+              .join('')
           : '<span class="waiting">En attente du premier joueur…</span>') +
         '</div></div>' +
         '<button class="quiet" id="pairTV">' +
@@ -564,7 +717,9 @@ s.on('state', (r) => {
       $('go').disabled = !r.players.length
     } else {
       h =
-        elf +
+        '<div class="myToy">' +
+        portrait(me) +
+        '</div>' +
         '<h2>Bienvenue au chalet !</h2><p>Mission secrète · ' +
         esc(r.mission) +
         '</p>'
@@ -592,7 +747,7 @@ s.on('state', (r) => {
           ? 'Que la fête commence !'
           : 'Classement') +
       '</h2>' +
-      board(r)
+      (end ? champions(r) + (r.players.length > 3 ? board(r) : '') : board(r))
     if (end && r.control) a = '<button id="reset">Retour au salon</button>'
   } else {
     h =
@@ -687,7 +842,15 @@ s.on('state', (r) => {
           '<h2>✦ ' +
           esc(r.result) +
           '</h2>' +
-          (tv ? board(r) : '<h3>+' + me.gain + ' · ' + me.score + ' pts</h3>')
+          (tv
+            ? board(r)
+            : '<div class="myToy">' +
+              portrait(me, me.gain ? 'happy' : 'sad') +
+              '</div><h3>+' +
+              me.gain +
+              ' · ' +
+              me.score +
+              ' pts</h3>')
       else if (r.answer !== undefined) h += '<p>✓ Réponse enregistrée</p>'
     }
   }
@@ -704,7 +867,15 @@ s.on('state', (r) => {
     !play
   )
     h += '<small>SUITE DANS <span id="clock"></span> S</small>'
-  if (r.paused) h = '<h2>⏸ Pause</h2>' + h
+  if (r.paused)
+    h =
+      '<h2>⏸ Pause</h2><div class="nap">' +
+      (tv ? r.players : [me])
+        .slice(0, 8)
+        .map((x) => portrait(x, 'sleep'))
+        .join('') +
+      '</div>' +
+      h
   if (r.ranking) h = board(r) + h
   view.innerHTML = h
   $('actions').innerHTML = a
