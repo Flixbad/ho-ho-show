@@ -39,7 +39,7 @@ let tv = false,
   ctx,
   note = 0,
   localURL,
-  positions = {}
+  positions = new Map()
 const ctrl = (cmd, value) => s.emit('control', { cmd, value })
 for (let i = 0; i < 70; i++) {
   const el = document.createElement('i')
@@ -727,8 +727,13 @@ function timer() {
         { duration: 420 },
       )
   }
-  if ($('fill'))
-    $('fill').style.transform = 'scaleX(' + ms / state.duration + ')'
+  if ($('dial')) {
+    $('dial').style.setProperty(
+      '--arc',
+      Math.min(1, ms / Math.max(1, state.duration)) * 360 + 'deg',
+    )
+    $('dial').classList.toggle('urgent', ms <= 5000 && !state.paused)
+  }
 }
 setInterval(timer, 80)
 setInterval(countMidnight, 250)
@@ -889,19 +894,11 @@ s.on('state', (r) => {
         : '<h2>Prépare tes oreilles…</h2>Le téléphone organisateur va lancer le clip.'
     if (r.phase === 'Décompte') h += '<div class="giant" id="clock"></div>'
     if (play || r.phase === 'Résultats') {
+      if (play) h += dial(r)
       h +=
-        '<h2>' +
+        '<h2 class="prompt">' +
         (r.mode === 'Dessin' && !mine ? 'Devine le dessin' : esc(r.title)) +
         '</h2>'
-      if (play && r.mode === 'Dessin')
-        h += '<div class="bar"><div id="fill"></div></div><b id="clock"></b> s'
-      else if (play)
-        h +=
-          '<div class="bar"><div id="fill"></div></div><p><b id="clock"></b> s · ' +
-          r.players.filter((x) => x.done).length +
-          ' / ' +
-          (r.players.length - (r.mode === 'YouTube' ? 1 : 0)) +
-          ' réponses</p>'
       if (play && ['Mime', 'Dessin', 'Défi', 'Bombe', 'Bluff'].includes(r.mode))
         h += '<p>Au tour de ' + esc(actor?.name) + '</p>'
       if (r.secret) h += '<p>🤫 ' + esc(r.secret) + '</p>'
@@ -953,8 +950,9 @@ s.on('state', (r) => {
                   ? 'disabled'
                   : '') +
                 '>' +
+                '<span class="letter">' +
                 String.fromCharCode(65 + i) +
-                ' · ' +
+                '</span>' +
                 esc(x) +
                 '</button>',
             )
@@ -977,7 +975,9 @@ s.on('state', (r) => {
       }
       if (!play)
         h +=
-          '<h2>✦ ' +
+          '<h2 class="verdict"><small>' +
+          (Number.isInteger(r.correct) ? 'Bonne réponse' : 'Résultat') +
+          '</small>✦ ' +
           esc(r.result) +
           '</h2>' +
           (tv
@@ -1014,7 +1014,8 @@ s.on('state', (r) => {
         .join('') +
       '</div>' +
       h
-  if (r.ranking) h = board(r) + h
+  if (tv && play) h += contestants(r, previous)
+  if (r.ranking && (play || r.phase === 'Décompte')) h = board(r) + h
   if (lobby && !tv)
     h +=
       '<small>🏆 ' +
@@ -1051,7 +1052,22 @@ s.on('state', (r) => {
     h += honours(r) + '<p><a style="color:#ffdc91" href="/">Mes soirées</a></p>'
     saveNight(r)
   }
+  const studio =
+    play || ['Résultats', 'Décompte', 'Classement'].includes(r.phase)
+  document.body.classList.toggle('studio', studio)
+  document.body.classList.toggle('broadcast', studio && tv)
+  view.classList.toggle('revealAnswer', changed && r.phase === 'Résultats')
   view.innerHTML = h
+  if (tv && r.phase === 'Résultats' && !r.paused) {
+    const boardEl = view.querySelector('.row')?.parentElement
+    if (boardEl) {
+      const recap = document.createElement('div')
+      recap.className = 'recap'
+      while (view.firstChild !== boardEl) recap.append(view.firstChild)
+      view.prepend(recap)
+      boardEl.className = 'scores'
+    }
+  }
   if (tv && lobby && previous?.phase === 'Salon')
     for (const el of view.querySelectorAll('.guest')) {
       if (!previous.players.some((x) => x.id === el.dataset.player))
@@ -1116,32 +1132,7 @@ s.on('state', (r) => {
   click('manualYT', () => ctrl('manualYT'))
   click('reset', () => ctrl('reset'))
   click('none', () => ctrl('winner'))
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    view.querySelectorAll('.row').forEach((el) => {
-      const y = el.offsetTop,
-        key = el.dataset.id
-      if (positions[key] != null && positions[key] > y + 10) {
-        el.animate(
-          [{ backgroundColor: '#008969' }, { backgroundColor: 'transparent' }],
-          { duration: 1350 },
-        )
-      }
-      if (positions[key] != null)
-        el.animate(
-          [
-            {
-              transform:
-                'translateY(' +
-                Math.max(-160, Math.min(160, positions[key] - y)) +
-                'px)',
-            },
-            { transform: 'none' },
-          ],
-          { duration: 800, easing: 'cubic-bezier(.16,1,.3,1)' },
-        )
-      positions[key] = y
-    })
-  }
+  rankMotion(r, changed)
 })
 view.onclick = (e) => {
   const b = e.target.closest('[data-fun]')
@@ -1875,4 +1866,84 @@ async function photo(r) {
     'Ho-Ho-Show-' + new Date(r.started).toLocaleDateString('sv-SE') + '.png'
   link.href = c.toDataURL('image/png')
   link.click()
+}
+
+function dial(r) {
+  const count = r.players.filter((p) => p.done).length
+  const total = r.players.length - Number(r.mode === 'YouTube')
+  return (
+    '<div class="timeLine"><div id="dial"><b id="clock"></b></div>' +
+    (r.options.length && r.mode !== 'Bombe'
+      ? '<span>' + count + ' / ' + total + ' réponses</span>'
+      : '') +
+    '</div>'
+  )
+}
+function contestants(r, previous) {
+  const cols = Math.min(15, r.players.length)
+  return (
+    '<div class="lineup" style="--cols:' +
+    cols +
+    '">' +
+    r.players
+      .map((p) => {
+        const just =
+          p.done &&
+          previous?.step === r.step &&
+          !previous?.players.find((old) => old.id === p.id)?.done
+        return (
+          '<div class="contender ' +
+          (p.done ? 'answered ' : '') +
+          (just ? 'signal' : '') +
+          '">' +
+          portrait(p) +
+          '<span>' +
+          esc(p.name) +
+          '</span>' +
+          (p.done ? '<b>✓</b>' : '') +
+          '</div>'
+        )
+      })
+      .join('') +
+    '</div>'
+  )
+}
+function rankMotion(r, changed) {
+  if (r.phase === 'Salon') positions.clear()
+  if (!changed && !r.ranking) return
+  const order = [...r.players].sort((a, b) => b.score - a.score)
+  const rows = Array.from(view.querySelectorAll('.row'))
+  if (!reduced() && r.phase === 'Résultats')
+    rows.forEach((row, i) => {
+      const old = positions.get(row.dataset.id)
+      if (old == null || old === i || !rows[old]) return
+      const delta = rows[old].offsetTop - row.offsetTop
+      if (old > i) {
+        row.classList.add('passing')
+        row
+          .querySelector('span')
+          .insertAdjacentHTML('beforeend', '<em>↑ ' + (old - i) + '</em>')
+      }
+      row.animate(
+        [
+          { transform: 'translateY(' + delta + 'px)' },
+          {
+            transform:
+              'translateY(' +
+              delta * 0.5 +
+              'px) translateX(' +
+              (old > i ? -12 : 12) +
+              'px)',
+          },
+          { transform: 'none' },
+        ],
+        {
+          duration: 900,
+          delay: 650,
+          fill: 'backwards',
+          easing: 'cubic-bezier(.33,0,.2,1)',
+        },
+      )
+    })
+  positions = new Map(order.map((p, i) => [p.id, i]))
 }
