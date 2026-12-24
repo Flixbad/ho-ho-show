@@ -40,7 +40,7 @@ for (const [x, y, z, c, p] of [
   scene.add(l)
 }
 const mats = new Map()
-function renderToy(code, yaw = 0, mood = '') {
+function renderToy(code, yaw = 0, mood = '', live = false) {
   if (broken) return
   if (!renderer) {
     try {
@@ -115,10 +115,23 @@ function renderToy(code, yaw = 0, mood = '') {
       z,
     )
   }
+  const feet = [],
+    arms = []
+  function joint(start, x, y) {
+    const g = new T.Group()
+    g.position.set(x, y, 0)
+    for (const child of root.children.slice(start)) {
+      child.position.sub(g.position)
+      g.add(child)
+    }
+    root.add(g)
+    return g
+  }
   const sleepy = mood === 'sleep',
     happy = mood === 'happy',
     sad = mood === 'sad'
   for (const side of [-1, 1]) {
+    const start = root.children.length
     const x = side * 0.25
     ball(dark, x, 0.21, 0.03, 0.17, 0.2, 0.17)
     ball(
@@ -132,6 +145,7 @@ function renderToy(code, yaw = 0, mood = '') {
       -side * 0.1,
     )
     ball(color, x, 0.257, 0.01, 0.186, 0.06, 0.19)
+    if (live) feet.push(joint(start, x, 0.38))
   }
   ball(outfit === 2 ? white : color, 0, 0.79, 0, 0.56, 0.63, 0.45)
   ball(outfit === 2 ? color : white, 0, 0.635, 0.003, 0.55, 0.09, 0.455)
@@ -139,6 +153,7 @@ function renderToy(code, yaw = 0, mood = '') {
   cube(gold, 0, 0.58, 0.454, 0.18, 0.145, 0.05)
   cube(dark, 0, 0.58, 0.48, 0.09, 0.07, 0.02)
   for (const side of [-1, 1]) {
+    const start = root.children.length
     const raised = happy || (item && side === 1)
     ball(
       color,
@@ -163,6 +178,7 @@ function renderToy(code, yaw = 0, mood = '') {
       side * (raised ? -1.06 : 0.45),
     )
     ball(fur, x, y, 0.08, 0.173, 0.176, 0.19)
+    if (live) arms.push(joint(start, side * 0.46, 1.04))
   }
   if (outfit === 0) {
     star(0, 0.87, 0.456, 0.125)
@@ -458,6 +474,10 @@ function renderToy(code, yaw = 0, mood = '') {
     ball(gold, 0.947, 0.765, 0.336, 0.232, 0.053, 0.213)
     ball(dark, 0.947, 0.714, 0.336, 0.059, 0.059, 0.059)
   }
+  if (live) {
+    scene.remove(root)
+    return { root, arms, feet, extra, item }
+  }
   renderer.render(scene, camera)
   scene.remove(root)
   for (const g of extra) g.dispose()
@@ -495,4 +515,120 @@ function portrait(code = '001000', mood = '') {
     '">'
   )
 }
-window.toys = { portrait, renderToy, names, palette, icons }
+let stopStage = () => {}
+function stage(nodes) {
+  stopStage()
+  if (!nodes?.length || broken || nodes.length > 12) return
+  const actors = nodes.map((el) => renderToy(el.dataset.toy, 0, '', true))
+  if (broken) return
+  const layer = document.createElement('canvas'),
+    ctx = layer.getContext('2d')
+  layer.className = 'stage3d'
+  const cam = camera.clone()
+  const wrap = nodes[0].closest('.floor')
+  wrap.append(layer)
+  const light = new T.PointLight(0xffa45b, 16, 13)
+  scene.add(light)
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  actors.forEach((a) => scene.add(a.root))
+  const started = performance.now()
+  let frame,
+    last = -100,
+    box,
+    slots
+  function layout() {
+    box = wrap.getBoundingClientRect()
+    if (!box.width || !box.height) return
+    const scale = Math.min(1.5, 1600 / box.width)
+    layer.width = Math.round(box.width * scale)
+    layer.height = Math.round(box.height * scale)
+    renderer.setSize(layer.width, layer.height, false)
+    slots = nodes.map((el) => el.querySelector('img').getBoundingClientRect())
+    last = -100
+  }
+  const resize = new ResizeObserver(layout)
+  resize.observe(wrap)
+  layout()
+  function tick(ms) {
+    frame = requestAnimationFrame(tick)
+    if (broken) {
+      stopStage()
+      return
+    }
+    if (
+      !slots ||
+      ms - last < 1000 / (actors.length > 6 ? 16 : 27) ||
+      (!motion && last >= 0)
+    )
+      return
+    last = ms
+    const t = motion ? ms / 1000 : 0,
+      unit = slots[0].height / 3.54
+    if (!unit) return
+    const width = box.width / unit,
+      height = box.height / unit
+    cam.left = -width / 2
+    cam.right = width / 2
+    cam.top = height / 2
+    cam.bottom = -height / 2
+    cam.position.set(0, 0.72, 8)
+    cam.lookAt(0, 0, 0)
+    cam.updateProjectionMatrix()
+    light.position.set(width * 0.48, 1, 2)
+    actors.forEach(({ root, arms, feet, item }, i) => {
+      const b = slots[i],
+        x = (b.left + b.width / 2 - box.left) / unit - width / 2,
+        y = height / 2 - (b.bottom - box.top) / unit
+      const phase = t + i * 3.1,
+        pace = Math.sin(phase * 4.5),
+        walk = Math.max(0, Math.sin(phase * 0.94))
+      const wave = motion ? Math.pow(Math.max(0, Math.cos(phase * 1.05)), 5) : 0
+      const hit = Math.max(0, 1 - (ms - (nodes[i].hitAt ?? -2000)) / 580)
+      const waveAt = Math.max(0, 1 - (ms - (nodes[i].waveAt ?? -2000)) / 900)
+      const entrance = nodes[i].classList.contains('newGuest')
+        ? Math.max(0, 1 - (ms - started) / 740)
+        : 0
+      const step = motion ? Math.cos(phase * 0.94) * 0.21 : 0
+      root.position.set(
+        x + step + Math.sign(x || 1) * 1.8 * entrance ** 2,
+        y +
+          0.13 +
+          Math.sin(hit * 3.14) * 0.24 +
+          Math.sin(entrance * 3.14) * 0.26 +
+          Math.abs(pace) * walk * 0.085 +
+          0.027 * Math.sin(phase * 3),
+        0,
+      )
+      root.rotation.y = Math.sin(phase * 0.91) * 0.32 - Math.sign(x) * 0.13
+      root.rotation.z =
+        hit * 0.45 * Math.sin(hit * 10) + 0.035 * Math.sin(phase * 2.4)
+      arms[0].rotation.z =
+        -0.16 -
+        Math.max(wave, waveAt, entrance) * (1.9 + 0.38 * Math.sin(phase * 14))
+      if (!item) arms[1].rotation.z = 0.15 + 0.13 * Math.cos(phase * 3)
+      feet.forEach((f, j) => {
+        f.rotation.x = (j ? 1 : -1) * pace * walk * 0.78
+        f.position.y = 0.38 + Math.max(0, (j ? 1 : -1) * pace) * walk * 0.15
+      })
+    })
+    renderer.render(scene, cam)
+    ctx.clearRect(0, 0, layer.width, layer.height)
+    ctx.drawImage(renderer.domElement, 0, 0)
+    wrap.classList.add('live')
+  }
+  frame = requestAnimationFrame(tick)
+  stopStage = () => {
+    stopStage = () => {}
+    cancelAnimationFrame(frame)
+    resize.disconnect()
+    layer.remove()
+    wrap.classList.remove('live')
+    scene.remove(light)
+    for (const a of actors) {
+      scene.remove(a.root)
+      for (const g of a.extra) g.dispose()
+    }
+    renderer.setSize(360, 400, false)
+  }
+}
+window.toys = { portrait, renderToy, names, palette, icons, stage }

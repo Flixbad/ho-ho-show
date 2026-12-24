@@ -90,7 +90,21 @@
       </div>
       <div id="view"></div>
       <div id="media"></div>
+      <div id="dock" hidden>
+        <button id="pairTV">Associer mon téléphone</button>
+        <button id="managerTV">Télécommande</button>
+        <button id="programTV">
+          <span>Programme</span> <b id="chosenTV">Quiz</b>　⌃
+        </button>
+        <button class="red" id="startTV">Lancer la partie　→</button>
+      </div>
+      <button hidden id="shade" aria-label="Fermer le panneau"></button>
+      <dialog id="largeQR">
+        <div></div>
+        <button id="closeQR">Retour au chalet</button>
+      </dialog>
       <form id="settings" hidden>
+        <button id="doneTV" type="button">✓ Retour au chalet</button>
         <div class="heading">
           <h3>On joue à quoi ?</h3>
           <button type="button" class="quiet" id="customMode">

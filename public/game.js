@@ -438,6 +438,7 @@ $('settings').noValidate = true
 $('mode').onchange = () => {
   availability()
   const m = $('mode').value
+  $('chosenTV').textContent = m === 'Quiz uniquement' ? 'Quiz' : m
   $('options').hidden = m === 'Dessin'
   $('ytSetup').hidden = m !== 'YouTube'
 
@@ -732,6 +733,7 @@ function timer() {
 setInterval(timer, 80)
 setInterval(countMidnight, 250)
 s.on('state', (r) => {
+  toys.stage()
   tv = r.host ?? tv
   if (!tv && !location.search)
     window.history.replaceState(null, '', '/?code=' + r.code)
@@ -758,6 +760,19 @@ s.on('state', (r) => {
     end = r.phase === 'Podium',
     mine = r.actor === s.id,
     me = r.players.find((x) => x.id === s.id)
+  document.body.classList.toggle('chalet', tv && lobby)
+  $('dock').hidden = !tv || !lobby
+  if (!lobby || previous?.phase !== 'Salon') {
+    showPanel('')
+    $('largeQR').close()
+  }
+  if (lobby && tv) {
+    $('pairTV').textContent = r.remote
+      ? '✓ Téléphone associé'
+      : 'Associer mon téléphone'
+    $('startTV').disabled = !r.players.length
+    if (r.locked) $('largeQR').close()
+  }
   $('settings').hidden = !tv || !lobby
   $('room').classList.toggle('lobby', tv && lobby)
   if (!lobby) {
@@ -789,36 +804,7 @@ s.on('state', (r) => {
       const url = location.origin + '/?code=' + r.code
 
       $('pin').textContent = r.pin
-      h =
-        '<div class="invite"><small>REJOINDRE LE SALON</small><img width="220" alt="QR code du salon" src="/qr?url=' +
-        encodeURIComponent(url) +
-        '"><div><span>Scanne ou saisis ce code</span><h2>' +
-        r.code +
-        '</h2></div></div>' +
-        '<div class="crew"><div class="heading"><b>Joueurs</b><span>' +
-        r.players.length +
-        ' / 30</span></div><div class="names">' +
-        (r.players.length
-          ? r.players
-              .map(
-                (x) =>
-                  '<span class="guest" data-player="' +
-                  esc(x.id) +
-                  '"><b>' +
-                  esc(x.name) +
-                  '</b>' +
-                  portrait(x) +
-                  '</span>',
-              )
-              .join('')
-          : '<span class="waiting">En attente du premier joueur…</span>') +
-        '</div></div>' +
-        '<button class="quiet" id="pairTV">' +
-        (r.remote ? '✓ Télécommande associée' : '📱 Associer mon téléphone') +
-        '</button>'
-      $('go').textContent = r.players.length
-        ? 'Lancer la partie　→'
-        : 'En attente de joueurs'
+      h = chalet(r, url)
       $('go').disabled = !r.players.length
     } else {
       h =
@@ -1056,12 +1042,8 @@ s.on('state', (r) => {
         (wins === 1 ? 'Auréole dorée' : 'Diadème de glace') +
         ' débloqué dans les chapeaux pour ta prochaine connexion !</p>'
   }
-  if (lobby && tv && r.family) h = '<strong>' + esc(r.family) + '</strong>' + h
-  if (r.saveFailed && r.control) h += '<p>⚠ Sauvegarde indisponible</p>'
-  if (lobby && tv) {
-    h = h.replace('<div class="names">', scenery(r) + '<div class="names">')
-    if (r.locked) h = h.replace('REJOINDRE LE SALON', '🔒 SALON VERROUILLÉ')
-  }
+  if (r.saveFailed && r.control)
+    h += '<p class="saveWarning">⚠ Sauvegarde indisponible</p>'
   if (lobby && !tv)
     h = '<button id="editToy" class="quiet">Modifier mon avatar</button>' + h
   if (r.phase === 'Introduction') h = introduction(r)
@@ -1075,6 +1057,14 @@ s.on('state', (r) => {
       if (!previous.players.some((x) => x.id === el.dataset.player))
         el.classList.add('newGuest')
     }
+  if (tv && lobby) {
+    toys.stage([...view.querySelectorAll('.resident')])
+    click('enlarge', () => {
+      $('largeQR').querySelector('div').innerHTML =
+        $('enlarge').innerHTML + '<h2>' + r.code + '</h2>'
+      $('largeQR').showModal()
+    })
+  }
   click('editToy', () => {
     editing = true
     avatar = me.avatar
@@ -1116,8 +1106,7 @@ s.on('state', (r) => {
   timer()
   click('pairTV', () => {
     if (r.remote) {
-      $('remote').open = true
-      $('remote').scrollIntoView()
+      showPanel('remote')
     } else $('linkPhone').showModal()
   })
   click('pair', () =>
@@ -1173,6 +1162,8 @@ $('actions').onclick = (e) => {
 }
 s.on('notice', (msg) => alert(msg))
 function closed() {
+  toys.stage()
+  document.body.classList.remove('chalet')
   forgetSeat()
   view.classList.remove('drawing')
   document.querySelector('main').innerHTML =
@@ -1438,6 +1429,7 @@ s.on('fun', ({ kind, from, target }) => {
     const b = el.getBoundingClientRect()
     return [b.left + b.width / 2, b.top + b.height / 2]
   }
+  start.waveAt = performance.now()
   const [x, y] = center(start)
   if (!end)
     return spark(
@@ -1467,6 +1459,7 @@ s.on('fun', ({ kind, from, target }) => {
   )
   setTimeout(() => {
     burst(u, v, 8)
+    end.hitAt = performance.now()
     end.animate(
       [
         { transform: 'rotate(-14deg)' },
@@ -1614,23 +1607,127 @@ function countMidnight() {
     celebrate(true)
   }
 }
-function scenery(r) {
-  return (
-    '<div class="village" aria-hidden="true"><div class="window">' +
+function chalet(r, url) {
+  const n = r.players.length
+  const cast = n ? r.players : [{ name: '', avatar: '001003' }]
+  const rows = Math.ceil(cast.length / 10)
+  const cols = Math.ceil(cast.length / rows)
+  const lights = [
+    [4, 20],
+    [9, 17],
+    [12, 26],
+    [4, 32],
+    [8, 43],
+    [14, 39],
+    [16, 52],
+    [6, 55],
+    [26, 13],
+    [37, 8],
+    [54, 4],
+    [67, 10],
+    [80, 15],
+    [91, 14],
+    [94, 31],
+    [98, 34],
+  ]
+  const glow =
+    '<div class="glow" aria-hidden="true">' +
+    lights
+      .map(
+        ([x, y], i) =>
+          '<span style="left:' +
+          x +
+          '%;top:' +
+          y +
+          '%;animation-delay:-' +
+          i * 0.63 +
+          's"></span>',
+      )
+      .join('') +
     Array.from(
-      { length: 18 },
+      { length: 16 },
       (_, i) =>
-        '<span style="left:' +
-        ((i * 37) % 100) +
+        '<em style="left:' +
+        (90 + (i % 7)) +
         '%;animation-delay:-' +
-        i * 0.34 +
-        's">•</span>',
+        i * 0.61 +
+        's"></em>',
     ).join('') +
-    '</div><div class="pine">🎄</div><div class="gifts">' +
-    '🎁'.repeat(Math.min(4, r.players.length)) +
-    '</div><div class="fireplace"><div>🔥</div></div></div>'
+    '</div>'
+  return (
+    glow +
+    '<div class="invitation">' +
+    (r.locked
+      ? ''
+      : '<button id="enlarge" aria-label="Agrandir le QR code"><img alt="QR code du salon" src="/qr?url=' +
+        encodeURIComponent(url) +
+        '"></button>') +
+    '<div class="welcome"><div class="eyebrow">✦　' +
+    (r.family ? esc(r.family) : 'LE GRAND RÉVEILLON') +
+    '　✦</div><div class="headline">' +
+    (r.locked ? 'Salon privé' : 'Rejoins la fête !') +
+    '</div><h2>' +
+    r.code +
+    '</h2><div class="address">' +
+    (r.locked
+      ? 'Inscriptions fermées'
+      : 'Scanne le QR code ou va sur <b>' + esc(location.host) + '</b>') +
+    '</div></div></div>' +
+    '<div class="floor ' +
+    (n > 10 ? 'crowd' : '') +
+    '" style="--rows:' +
+    rows +
+    ';--cols:' +
+    cols +
+    '">' +
+    cast
+      .map(
+        (x, i) =>
+          '<div class="resident ' +
+          (n ? 'guest' : 'mascot') +
+          '" data-toy="' +
+          esc(x.avatar) +
+          '" data-player="' +
+          esc(x.id) +
+          '" style="--i:' +
+          i +
+          '">' +
+          (n ? '<b>' + esc(x.name) + '</b>' : '') +
+          portrait(x) +
+          '</div>',
+      )
+      .join('') +
+    '</div>' +
+    '<div class="attendance"><span></span>' +
+    n +
+    (n > 1 ? ' joueurs' : ' joueur') +
+    ' / 30</div>'
   )
 }
+function showPanel(which) {
+  const room = $('room')
+  room.dataset.panel = which
+  $('remote').open = which === 'remote'
+  $('shade').hidden = !which
+  if (which === 'settings') $('settings').scrollTop = 0
+}
+click('programTV', () => showPanel('settings'))
+click('managerTV', () => showPanel('remote'))
+click('shade', () => showPanel(''))
+click('doneTV', () => showPanel(''))
+click('startTV', () => $('settings').requestSubmit())
+click('closeQR', () => $('largeQR').close())
+$('remote').addEventListener('toggle', () => {
+  if (!$('remote').open && $('room').dataset.panel === 'remote') showPanel('')
+})
+document.addEventListener('keydown', (e) => {
+  if (
+    e.key === 'Escape' &&
+    !document.querySelector('dialog[open]') &&
+    $('room').classList.contains('lobby')
+  )
+    showPanel('')
+})
 function introduction(r) {
   return (
     '<div class="opening"><small>✦ HO HO SHOW ✦</small><h2>' +
