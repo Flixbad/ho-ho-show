@@ -212,6 +212,77 @@ function attach(app) {
     await ensure()
     next()
   })
+  let lastSearch = 0
+  const memo = new Map()
+  router.post(
+    '/youtube-search',
+    express.json({ limit: '2kb' }),
+    async (req, res) => {
+      const key = process.env.YOUTUBE_API_KEY?.trim()
+      if (!key)
+        return res
+          .status(503)
+          .json({ error: 'Clé YouTube absente du serveur.' })
+      const q = String(req.body?.query || '')
+        .trim()
+        .slice(0, 120)
+      if (q.length < 2)
+        return res.status(400).json({ error: 'Saisis un artiste ou un titre.' })
+      const now = Date.now(),
+        term = q.toLowerCase()
+      for (const [k, v] of memo) if (v.until <= now) memo.delete(k)
+      if (memo.has(term)) return res.json(memo.get(term).items)
+      if (now - lastSearch < 2500)
+        return res
+          .status(429)
+          .json({ error: 'Patiente trois secondes avant une autre recherche.' })
+      lastSearch = now
+      const params = new URLSearchParams({
+        part: 'snippet',
+        type: 'video',
+        q,
+        relevanceLanguage: 'fr',
+        safeSearch: 'strict',
+        maxResults: 6,
+        fields: 'items(snippet(title,channelTitle,publishedAt))',
+      })
+      try {
+        const response = await fetch(
+          'https://www.googleapis.com/youtube/v3/search?' + params,
+          {
+            headers: { 'X-Goog-Api-Key': key },
+            signal: AbortSignal.timeout(9000),
+            redirect: 'error',
+          },
+        )
+        const data = await response.json()
+        if (!response.ok) {
+          const reason = data.error?.errors?.[0]?.reason
+          return res
+            .status(502)
+            .json({
+              error:
+                reason === 'quotaExceeded'
+                  ? 'Quota YouTube atteint.'
+                  : 'Google a refusé la recherche (' +
+                    response.status +
+                    '). Vérifie la clé et ses restrictions.',
+            })
+        }
+        const items = (data.items || []).map((x) => ({
+          title: x.snippet.title,
+          channel: x.snippet.channelTitle,
+          date: x.snippet.publishedAt.slice(0, 10),
+        }))
+        memo.set(term, { items, until: now + 900000 })
+        return res.json(items)
+      } catch {
+        return res
+          .status(502)
+          .json({ error: 'YouTube ne répond pas. Réessaie dans un instant.' })
+      }
+    },
+  )
   router.get('/list', async (req, res) => {
     const [rows] = await pool.query(
       'SELECT ' + fields + ' FROM hhs_tracks ORDER BY title',

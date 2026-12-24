@@ -307,3 +307,31 @@ action('upload', async () => {
   await load()
   notice(count + ' extrait(s) ajouté(s) sur ' + files.length)
 })
+
+$('ytCurrent').onclick = () => {
+  $('ytQuery').value = [$('artist').value, $('title').value].join(' ').trim()
+}
+$('ytQuery').onkeydown = (e) => {
+  if (e.key === 'Enter') $('ytLookup').click()
+}
+action('ytLookup', async () => {
+  const out = $('ytResults')
+  out.replaceChildren()
+  const rows = await request(
+    'youtube-search',
+    JSON.stringify({ query: $('ytQuery').value }),
+    'application/json',
+  )
+  if (!rows.length) out.textContent = 'Aucun résultat.'
+  for (const x of rows) {
+    const row = document.createElement('p'),
+      meta = document.createElement('span')
+    row.textContent = x.title
+      .replaceAll('&amp;', '&')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&quot;', '"')
+    meta.textContent = x.channel + ' · ' + x.date
+    row.append(meta)
+    out.append(row)
+  }
+})

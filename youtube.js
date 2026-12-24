@@ -57,7 +57,10 @@ function plan(cfg, mix) {
         t.artist.toLowerCase().includes(String(cfg.artist).toLowerCase())),
   )
   if (!list.length) throw Error('Aucun clip pour ces filtres.')
-  const selected = mix(list).slice(0, count)
+  const history = Array.isArray(cfg.history) ? cfg.history.slice(-100) : []
+  const selected = mix(list)
+    .sort((a, b) => history.lastIndexOf(a.id) - history.lastIndexOf(b.id))
+    .slice(0, count)
   const choices = [...new Set(list.map((t) => t[field]))]
   const pool =
     choices.length >= 4 ? choices : [...new Set(catalog.map((t) => t[field]))]

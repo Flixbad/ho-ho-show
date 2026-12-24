@@ -247,6 +247,8 @@ module.exports = function attach(io, rooms, scale = 1) {
             !me && ['Décompte', 'Jeu'].includes(phase)
               ? round?.q?.playURL
               : undefined,
+          playedClip:
+            !me && phase === 'Résultats' ? round?.q?.video?.id : undefined,
           source: phase === 'Résultats' ? round?.q?.track?.source : undefined,
           count: round?.count,
           i: round?.i,

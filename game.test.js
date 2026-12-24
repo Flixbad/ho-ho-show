@@ -131,3 +131,12 @@ test('Fiches musicales et filtres', () => {
   assert.throws(() => plan({ list: 'Blind test:2', genres: ['Inconnu'] }, [1]))
   assert.equal(plan({ list: 'Blind test:5', flash: true }, [1])[0].q.seconds, 5)
 })
+
+test('YouTube : priorité aux clips inédits puis aux plus anciens', () => {
+  const cfg = { mode: 'YouTube', categories: ['Rap français'], count: 3 }
+  const get = (c) => plan(c, [1, 2]).map((r) => r.q.video.id)
+  const first = get(cfg),
+    second = get({ ...cfg, history: first })
+  assert.equal(new Set([...first, ...second]).size, 6)
+  assert.deepEqual(get({ ...cfg, history: [...first, ...second] }), first)
+})

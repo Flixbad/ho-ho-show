@@ -228,6 +228,21 @@
         <button id="new">＋ Ajouter un titre</button>
       </div>
       <details>
+        <summary>Rechercher sur YouTube</summary>
+        <p>
+          Consulte les titres, chaînes et dates de publication. Cette recherche
+          ne modifie pas les morceaux jouables.
+        </p>
+        <input
+          id="ytQuery"
+          maxlength="120"
+          type="search"
+          placeholder="Artiste ou titre"
+        /><button id="ytLookup">Rechercher</button
+        ><button id="ytCurrent">Utiliser la fiche sélectionnée</button>
+        <div id="ytResults" role="status"></div>
+      </details>
+      <details>
         <summary>Importer une liste CSV ou des extraits audio en lot</summary>
         <p>
           CSV UTF-8, virgule ou point-virgule. En-têtes anglais. Les doublons

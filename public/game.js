@@ -430,6 +430,13 @@ setInterval(timer, 80)
 s.on('state', (r) => {
   const changed = state?.step !== r.step,
     old = changed ? null : $('pad')
+  if (tv && changed && r.playedClip) {
+    const history = clipHistory().filter((id) => id !== r.playedClip)
+    history.push(r.playedClip)
+    try {
+      localStorage.setItem('hoho-recent', JSON.stringify(history.slice(-100)))
+    } catch {}
+  }
   state = r
   syncYoutube(r)
   deadline = Date.now() + r.left
@@ -663,6 +670,14 @@ let clipList = [],
   ytPlayer,
   ytId,
   ytLoading
+function clipHistory() {
+  try {
+    const a = JSON.parse(localStorage.getItem('hoho-recent'))
+    return Array.isArray(a) ? a : []
+  } catch {
+    return []
+  }
+}
 function youtubeConfig() {
   return {
     categories: [...document.querySelectorAll('#ytCats input:checked')].map(
@@ -672,6 +687,7 @@ function youtubeConfig() {
     to: +$('ytTo').value,
     count: +$('ytCount').value,
     artist: $('ytArtist').value.trim(),
+    history: clipHistory(),
     byArtist: $('ytQuestion').value === 'artist',
   }
 }
@@ -688,7 +704,7 @@ function countClips() {
     n +
     ' clips disponibles · ' +
     Math.min(n, c.count) +
-    ' en jeu sans répétition'
+    ' en jeu · Les clips les moins récemment joués sur cette TV passent en priorité.'
 }
 $('ytSetup').oninput = countClips
 fetch('/clips')
