@@ -56,7 +56,10 @@ test(
       x.on('ticket', (resume) => {
         x.auth = { resume }
       })
-    const { code, pin } = await act('create')
+    const outdated = new Promise((resolve) => tv.once('notice', resolve))
+    tv.emit('create')
+    assert.match(await outdated, /Actualise/)
+    const { code, pin } = await act('create', { avatarPodium: true })
     assert.match(await (await fetch(url + '/qr?url=' + url)).text(), /<svg/)
     assert.equal(
       (await act('join', { code, name: 'A', avatar: '122222' }, a)).players[0]

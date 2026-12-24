@@ -78,7 +78,7 @@ click('full', async () => {
 })
 click('create', () => {
   tv = true
-  s.emit('create')
+  s.emit('create', { avatarPodium: true })
 })
 function join() {
   $('home').hidden = true

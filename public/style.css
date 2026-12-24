@@ -923,7 +923,11 @@ dialog input::file-selector-button {
   font-size: clamp(15px, 2vw, 24px);
 }
 .winners .toy {
-  width: min(100%, 165px);
+  width: min(100%, 21vh, 212px);
+  margin-top: 16px;
+}
+.winners b {
+  overflow-wrap: anywhere;
 }
 .winners section {
   border-radius: 12px 12px 0 0;

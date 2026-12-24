@@ -422,7 +422,9 @@ module.exports = function attach(io, rooms, scale = 1) {
           else begin()
       }
     }
-    s.on('create', () => {
+    s.on('create', (client) => {
+      if (!client?.avatarPodium)
+        return emit('La version TV est ancienne. Actualise la page sur la TV puis recrée le salon pour afficher les avatars.')
       if (r || rooms.size >= 200) return emit('Salon indisponible')
       let code
       do code = String(randomInt(100000, 1000000))
