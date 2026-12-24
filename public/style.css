@@ -1075,6 +1075,12 @@ dialog input::file-selector-button {
   outline: 3px solid #ffdc80;
   outline-offset: 1px;
 }
+#view.drawing,
+#view.drawing * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 #pad {
   width: min(100%, 72vh, 720px);
   display: block;

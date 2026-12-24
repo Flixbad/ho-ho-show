@@ -568,12 +568,18 @@ function draw([x, y, a, b, ink = 0]) {
   c.stroke()
 }
 s.on('line', draw)
+for (const event of ['contextmenu', 'selectstart', 'dragstart']) {
+  view.addEventListener(event, (e) => {
+    if (view.classList.contains('drawing')) e.preventDefault()
+  })
+}
 function canvas(old, mine) {
   const pad = $('pad')
+  view.classList.toggle('drawing', !!pad && mine)
   if (!pad) return
   if (old) pad.getContext('2d').drawImage(old, 0, 0)
   if (!mine) return
-  let prev
+  let prev, pointer
   const point = (e) => {
     const b = pad.getBoundingClientRect()
     return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height].map(
@@ -581,18 +587,23 @@ function canvas(old, mine) {
     )
   }
   pad.onpointerdown = (e) => {
-    pad.setPointerCapture(e.pointerId)
+    e.preventDefault()
+    if (state.paused || pointer != null || e.button !== 0) return
+    pointer = e.pointerId
+    pad.setPointerCapture(pointer)
     prev = point(e)
   }
   pad.onpointermove = (e) => {
-    if (!prev || state.paused) return
+    if (!prev || e.pointerId !== pointer || state.paused) return
     const next = point(e),
       a = prev.concat(next, pen)
     draw(a)
     s.emit('line', a)
     prev = next
   }
-  pad.onpointerup = pad.onpointercancel = () => (prev = null)
+  pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = (e) => {
+    if (e.pointerId === pointer) prev = pointer = null
+  }
 }
 function board(r) {
   return (
@@ -1076,6 +1087,7 @@ $('actions').onclick = (e) => {
 }
 s.on('notice', (msg) => alert(msg))
 function closed() {
+  view.classList.remove('drawing')
   document.querySelector('main').innerHTML =
     '<section id="room"><h2>Connexion terminée</h2><a href="/" style="color:white">Retour à l’accueil</a></section>'
 }
