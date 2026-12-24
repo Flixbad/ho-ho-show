@@ -28,7 +28,7 @@ test('500 questions uniques et programmes', () => {
 })
 test(
   'Salon, télécommande, pause, quiz automatique, finale et podium',
-  { timeout: 10000 },
+  { timeout: 18000 },
   async (t) => {
     await new Promise((resolve) => http.listen(0, '127.0.0.1', resolve))
     const url = 'http://127.0.0.1:' + http.address().port
@@ -52,6 +52,10 @@ test(
       x.emit(event, data)
       return wait
     }
+    for (const x of [tv, a, b])
+      x.on('ticket', (resume) => {
+        x.auth = { resume }
+      })
     const { code, pin } = await act('create')
     assert.match(await (await fetch(url + '/qr?url=' + url)).text(), /<svg/)
     await act('join', { code, name: 'A' }, a)
@@ -67,6 +71,15 @@ test(
     const seen = new Set()
     for (let n = 0; n < 3; n++) {
       const q = await next(tv, (v) => v.phase === 'Jeu' && v.idx === n)
+      if(n===1){
+        const paused=next(a,v=>v.paused)
+        const resumed=next(tv,v=>v.phase==='Jeu'&&!v.paused)
+        tv.io.engine.close()
+        assert.equal((await paused).idx,n)
+        const back=await resumed
+        assert.equal(back.title,q.title)
+        assert.equal(back.step,q.step)
+      }
       assert.equal(q.correct, undefined)
       seen.add(q.title)
       const i = q.options.indexOf(bank.find((x) => x.text === q.title).correct)
@@ -107,6 +120,13 @@ test(
     const result = await next(tv, (v) => v.phase === 'Résultats')
     assert.equal(result.players[0].score, 0)
     assert(result.players[1].score >= 100)
+    await next(tv, (v) => v.phase === 'Podium')
+    const restored = next(b, (v) => v.phase === 'Podium')
+    b.io.engine.close()
+    assert.equal((await restored).players[1].score, result.players[1].score)
+    const hostBack = next(tv, (v) => v.phase === 'Podium')
+    tv.io.engine.close()
+    assert.equal((await hostBack).code, code)
   },
 )
 

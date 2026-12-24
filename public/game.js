@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id),
-  s = io({ reconnection: false }),
+  s = io({ reconnection: true, reconnectionDelayMax: 4000, auth: {} }),
   view = $('view')
 const esc = (x) =>
   String(x ?? '')
@@ -664,8 +664,34 @@ function closed() {
     '<section id="room"><h2>Connexion terminée</h2><a href="/" style="color:white">Retour à l’accueil</a></section>'
 }
 s.on('closed', closed)
-s.on('disconnect', closed)
-s.on('connect_error', closed)
+const banner = document.createElement('div')
+banner.style.cssText =
+  'position:fixed;inset:0;z-index:100;background:#081632dc;place-content:center;color:white;padding:2rem'
+banner.textContent =
+  'Connexion interrompue · Reconnexion en cours… Garde cette page ouverte.'
+document.body.append(banner)
+banner.hidden = true
+s.on('ticket', (token) => {
+  s.auth = { resume: token }
+  banner.hidden = true
+})
+s.on('connect', () => {
+  if (!s.auth.resume) banner.hidden = true
+})
+s.on('expired', () => {
+  banner.hidden = true
+  closed()
+  document.querySelector('main h2').textContent =
+    'Salon expiré ou serveur redémarré'
+})
+function retry() {
+  banner.hidden = false
+}
+s.on('disconnect', (reason) => {
+  if (reason === 'io server disconnect') closed()
+  else retry()
+})
+s.on('connect_error', retry)
 let clipList = [],
   ytPlayer,
   ytId,

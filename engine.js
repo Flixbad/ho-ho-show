@@ -197,7 +197,12 @@ function plan(cfg, players) {
   return rounds
 }
 module.exports = function attach(io, rooms, scale = 1) {
+  const pending = new Map()
   io.on('connection', (s) => {
+    const token = require('node:crypto').randomUUID()
+    function ticket() {
+      s.emit('ticket', token)
+    }
     let r, p
     const tv = () => r?.host === s.id,
       admin = () => tv() || (!!p && r.remote === p.id)
@@ -435,6 +440,7 @@ module.exports = function attach(io, rooms, scale = 1) {
         until: 0,
       }
       rooms.set(code, r)
+      ticket()
       send()
     })
     s.on('join', (d) => {
@@ -456,6 +462,7 @@ module.exports = function attach(io, rooms, scale = 1) {
       r = room
       p = { id: s.id, name, score: 0, mission: mix(missions)[0] }
       r.players.push(p)
+      ticket()
       send()
     })
     let tries = 0
@@ -558,7 +565,7 @@ module.exports = function attach(io, rooms, scale = 1) {
       send()
     }
     s.on('control', (d) => {
-      if (!alive() || !admin() || !d) return
+      if (!alive() || !admin() || !d || r.waitingTV) return
       const { cmd, value } = d
       if (cmd === 'volume' && Number.isFinite(value))
         r.volume = Math.max(0, Math.min(100, value))
@@ -601,14 +608,66 @@ module.exports = function attach(io, rooms, scale = 1) {
       }
       send()
     })
-    s.on('disconnect', () => {
+    const previous = s.handshake.auth?.resume
+    if (previous) {
+      const entry = pending.get(previous)
+      if (
+        !entry ||
+        rooms.get(entry.room.code) !== entry.room ||
+        (entry.player && !entry.room.players.includes(entry.player))
+      ) {
+        s.emit('expired')
+        return
+      }
+      clearTimeout(entry.timeout)
+      pending.delete(previous)
+      r = entry.room
+      p = entry.player
+      const old = entry.id
+      for (const field of ['host', 'remote', 'actor', 'spy'])
+        if (r[field] === old) r[field] = s.id
+      if (p) p.id = s.id
+      if (r.answers.has(old)) {
+        r.answers.set(s.id, r.answers.get(old))
+        r.answers.delete(old)
+      }
+      ticket()
+      if (tv() && r.waitingTV) {
+        r.waitingTV = false
+        r.paused = false
+        schedule(r.remaining)
+      }
+      send()
+    }
+    s.on('disconnect', (reason) => {
+      if (!alive()) return
+      if (
+        reason === 'server namespace disconnect' ||
+        reason === 'client namespace disconnect'
+      )
+        return expire()
+      if (tv() && !r.paused && r.duration > 0) {
+        r.remaining = Math.max(0, r.until - Date.now())
+        r.waitingTV = true
+        r.paused = true
+        clearTimeout(r.timer)
+        send()
+      }
+      const timeout = setTimeout(() => {
+        pending.delete(token)
+        expire()
+      }, 120000)
+      timeout.unref()
+      pending.set(token, { room: r, player: p, id: s.id, timeout })
+    })
+    function expire() {
       if (!alive()) return
       if (tv()) {
         clearTimeout(r.timer)
         rooms.delete(r.code)
         for (const x of r.players) io.to(x.id).emit('closed')
       } else remove(s.id)
-    })
+    }
   })
 }
 module.exports.plan = plan
